@@ -16,6 +16,8 @@
 //   6. Noche: mapa de la ciudad, ruta trazada por el jugador, GPS, viaje, calle cerrada y pedido urgente
 //   7. Tienda y reseña final con estrellas
 //   8. Pantalla de inicio, teclado y arranque
+//   9. Árboles: libreta de clientes (AVL), racha y tramos del día (árbol de segmentos)
+//  10. Sonido: música y efectos hechos con el sintetizador del navegador (Web Audio), sin archivos de audio
 
 static const char* PAGINA_HTML = R"HTML(<!DOCTYPE html>
 <html lang="es">
@@ -59,6 +61,7 @@ body.en-inicio header,body.en-inicio .cuadros{display:none}
 .barra i{display:block;height:100%;transition:width .3s}
 .hbtn{border:2.5px solid var(--tinta);background:var(--papel);color:var(--tinta);border-radius:12px;padding:6px 11px;font-weight:800;box-shadow:2px 3px 0 var(--tinta)}
 .hbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--tinta)}
+.hbtn.apagado{opacity:.55;text-decoration:line-through}
 
 /* ---------- Bloques comunes ---------- */
 main{max-width:1500px;width:100%;margin:0 auto;padding:18px 22px 34px;flex:1}
@@ -125,7 +128,7 @@ table.t tr.yo td{background:var(--amarillo);font-weight:800}
 .perdidas b.t{font-family:var(--titulo);font-weight:400;font-size:18px;color:var(--rojo);letter-spacing:.5px;display:block;margin-bottom:2px}
 .perdidas ul{margin:4px 0 0;padding-left:18px}
 .perdidas li{margin:2px 0}
-.estado{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.estado{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
 .estado div{background:var(--papel);border:2.5px solid var(--tinta);border-radius:12px;padding:7px 10px;font-size:13px;display:flex;gap:8px;align-items:center}
 .estado b{display:block;font-family:var(--titulo);font-weight:400;font-size:15px;color:var(--rojo);letter-spacing:.4px}
 .aviso{margin-top:12px;background:var(--tinta);color:var(--crema);border-radius:12px;padding:9px 14px;font-weight:700;min-height:40px;font-size:14px;border:3px solid var(--tinta)}
@@ -272,6 +275,30 @@ body.de-noche .reloj .tiempo{color:var(--noche2)}
 .globo{animation:globoSube 1.5s ease-out forwards}
 @keyframes globoSube{from{transform:translateY(8px);opacity:0}15%{opacity:1}to{transform:translateY(-46px);opacity:0}}
 
+/* ---------- AGREGADO árboles: libreta (AVL), racha y tramos del día (árbol de segmentos) ---------- */
+.estado .racha .puntos{display:inline-flex;gap:3px;margin-right:5px;vertical-align:middle}
+.estado .racha .puntos i{width:11px;height:11px;border-radius:50%;border:2px solid var(--tinta);background:var(--papel)}
+.estado .racha .puntos i.on{background:var(--naranjaOsc)}
+.estado .racha.lista{background:#FFE7B0}
+.estado .racha.cortada{background:var(--rojoBg)}
+.chip.oro{background:linear-gradient(180deg,#FFE58A,#E8A13A)}
+.modal .card.ancha{max-width:1240px}
+.libStats{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.libStats span{background:var(--crema);border:2.5px solid var(--tinta);border-radius:12px;padding:5px 10px;font-weight:800;font-size:13px}
+.libStats span b{font-family:var(--titulo);font-weight:400;font-size:19px;color:var(--rojo);margin-right:4px}
+.libArbol{background:var(--papel);border:2.5px solid var(--tinta);border-radius:14px;padding:8px}
+.libArbol svg{display:block;width:100%;height:auto}
+.libLeyenda{display:flex;flex-wrap:wrap;gap:12px;font-size:12.5px;font-weight:700;margin:8px 0 2px}
+.libLeyenda i{display:inline-block;width:14px;height:14px;border-radius:5px;border:2px solid var(--tinta);vertical-align:-2px;margin-right:4px}
+.libOrden{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.libOrden span{font-size:12px;font-weight:800;border:2px solid var(--tinta);border-radius:999px;padding:2px 9px;background:var(--papel)}
+.tramos{display:flex;align-items:flex-end;gap:5px;height:130px;margin:8px 0 6px;padding:0 2px;border-bottom:2.5px solid var(--tinta)}
+.tramos div{flex:1;background:var(--amarillo);border:2px solid var(--tinta);border-bottom:0;border-radius:7px 7px 0 0;min-height:3px;position:relative}
+.tramos div.mejor{background:var(--verde)}
+.tramos div.peor{background:var(--rojo)}
+.tramosEje{display:flex;gap:5px;font-size:10.5px;font-weight:800;color:var(--tinta2)}
+.tramosEje span{flex:1;text-align:center}
+
 /* ---------- Pantalla de inicio (estilo pantalla de carga) ---------- */
 .escenaInicio{position:relative;height:100vh;min-height:640px;overflow:hidden;background:linear-gradient(#FFD27A,#FCB14E 55%,#F2932F)}
 .rayos{position:absolute;left:50%;top:46%;width:240vmax;height:240vmax;transform:translate(-50%,-50%);animation:girar 80s linear infinite;opacity:.9}
@@ -341,6 +368,8 @@ body.de-noche .reloj .tiempo{color:var(--noche2)}
   <div class="hd">
     <div class="logo"><svg viewBox="0 0 64 64"><use href="#logoOS"/></svg><div><b>ORDERSTACK</b><small>Restaurant Rush</small></div></div>
     <div class="kpis" id="kpis"></div>
+    <button class="hbtn" id="bLibreta" title="Libreta de clientes: árbol AVL (L)">Libreta</button>
+    <button class="hbtn" id="bSonido" title="Música y efectos: todo, solo efectos o silencio (M)">♪ Sonido</button>
     <button class="hbtn" id="bAyuda" title="Cómo se juega (H)">? Ayuda</button>
     <button class="hbtn" id="bDatos" title="Datos del juego">Datos</button>
   </div>
@@ -383,9 +412,9 @@ body.de-noche .reloj .tiempo{color:var(--noche2)}
         <div class="lienzo"><canvas id="mapa" width="1440" height="960" aria-label="Mapa del restaurante"></canvas><div class="cartel" id="cartel"><b id="cartelT"></b><span id="cartelS"></span></div></div>
         <div class="reloj"><svg id="relojSvg" aria-hidden="true"></svg><div class="lado"><div class="tiempo" id="tiempo"></div><button class="btn cr chico oculto" id="bCerrar">Cerrar temprano</button></div></div>
         <div class="perdidas oculto" id="perdidas"></div>
-        <div class="estado"><div><span id="eManoIco"></span><span><b>En tus manos</b><span id="eMano"></span></span></div><div><span id="eCocinaIco"></span><span><b>Cocina</b><span id="eCocina"></span></span></div><div><span><b>Hoy</b><span id="eHoy"></span></span></div></div>
+        <div class="estado"><div><span id="eManoIco"></span><span><b>En tus manos</b><span id="eMano"></span></span></div><div><span id="eCocinaIco"></span><span><b>Cocina</b><span id="eCocina"></span></span></div><div><span><b>Hoy</b><span id="eHoy"></span></span></div><div class="racha" id="eRachaCaja"><span><b>Racha</b><span id="eRacha"></span></span></div></div>
         <div class="aviso" id="aviso">¡Bienvenido! Sienta al primer grupo y ve a la cocina.</div>
-        <div class="teclas"><span><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> caminar</span><span><kbd>E</kbd> usar cocina, mesa o caja</span><span><kbd>Espacio</kbd> esperar</span><span><kbd>1</kbd>…<kbd>6</kbd> sentar en esa mesa</span><span><kbd>H</kbd> ayuda</span></div>
+        <div class="teclas"><span><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> caminar</span><span><kbd>E</kbd> usar cocina, mesa o caja</span><span><kbd>Espacio</kbd> esperar</span><span><kbd>1</kbd>…<kbd>6</kbd> sentar en esa mesa</span><span><kbd>M</kbd> sonido</span><span><kbd>H</kbd> ayuda</span></div>
       </div>
       <div>
         <div class="card"><h2>Jonatan</h2><div class="jonatan"><div class="retrato"><img src="{{JONATAN_BUSTO}}" alt="Jonatan"></div><div class="burbuja" id="frase"></div></div>
@@ -424,8 +453,11 @@ body.de-noche .reloj .tiempo{color:var(--noche2)}
   <!-- ================= TIENDA ================= -->
   <section class="pantalla" id="pTienda">
     <div class="tienda">
+      <div>
       <div class="card"><h2>Mejoras <small>máximo una por jornada</small></h2><p class="sub" id="tiendaSub"></p><div class="mejoras" id="mejoras"></div>
         <div class="acciones"><button class="btn am grande" id="bSiguiente">Siguiente jornada</button></div></div>
+      <div class="card" style="margin-top:18px"><h2>Tu día en tramos <small>árbol de segmentos</small></h2><div id="tramos"></div></div>
+      </div>
       <div>
         <div class="card"><h2>Resumen de la jornada</h2><div id="resumen"></div></div>
         <div class="card"><h2>Jonatan</h2><div class="jonatan"><div class="retrato"><img src="{{JONATAN_BUSTO}}" alt="Jonatan"></div><div class="burbuja" id="fraseTienda"></div></div></div>
@@ -472,7 +504,7 @@ body.de-noche .reloj .tiempo{color:var(--noche2)}
   <h2>¿Cómo te llamas, mesero?</h2>
   <p class="sub">Tu nombre aparece en el ranking si entras a los 5 mejores.</p>
   <div class="campo"><input id="nombre" maxlength="20" placeholder="Tu nombre" autocomplete="off"><button class="btn am" id="bEmpezar">¡A trabajar!</button></div>
-  <p class="sub" style="margin-top:12px">De día: <kbd>flechas</kbd> para caminar, <kbd>E</kbd> para usar la cocina, las mesas y la caja, <kbd>Espacio</kbd> para esperar. De noche: traza tus rutas en el mapa. <kbd>H</kbd> abre la ayuda.</p>
+  <p class="sub" style="margin-top:12px">De día: <kbd>flechas</kbd> para caminar, <kbd>E</kbd> para usar la cocina, las mesas y la caja, <kbd>Espacio</kbd> para esperar. De noche: traza tus rutas en el mapa. <kbd>H</kbd> abre la ayuda y <kbd>M</kbd> cambia el sonido (todo, solo efectos o silencio).</p>
 </div></div>
 <div class="modal" id="mAyuda"><div class="card">
   <h2>Cómo se juega <small><button class="btn cr chico" data-cerrar>Cerrar</button></small></h2>
@@ -488,7 +520,13 @@ body.de-noche .reloj .tiempo{color:var(--noche2)}
     <li><b>Pedido urgente:</b> una vez por noche puede llegar uno que paga el doble pero con poco tiempo. Puedes rechazarlo sin castigo.</li>
     <li><b>Jonatan:</b> cada error llena su barra de amenaza. Al llegar a 100 ataca: Avalancha, Tráfico, Caos o Auditoría.</li>
     <li><b>Mejoras:</b> al terminar cada jornada puedes comprar una. Sin mejoras es muy difícil ganar.</li>
+    <li><b>Libreta de clientes:</b> el restaurante recuerda a cada familia. Si la última vez comieron, vuelven contentos: 3 ticks más de paciencia y 10 % de propina. Si se fueron sin comer, vuelven molestos: 5 ticks menos, y si se vuelven a ir Jonatan suma 5 más. Con 3 visitas buenas llegan como clientes frecuentes (VIP). Ábrela con <kbd>L</kbd>.</li>
+    <li><b>Racha:</b> si sirves 3 mesas en 30 ticks sin que se vaya nadie, Jonatan se calma: −10 de amenaza (máximo una racha cada 30 ticks). Al cerrar el día verás tu mejor y tu peor tramo.</li>
   </ul>
+</div></div>
+<div class="modal" id="mLibreta"><div class="card ancha">
+  <h2>Libreta de clientes <small>árbol AVL · <button class="btn cr chico" data-cerrar>Cerrar</button></small></h2>
+  <div id="libreta"></div>
 </div></div>
 <div class="modal" id="mDatos"><div class="card">
   <h2>Datos del juego <small><button class="btn cr chico" data-cerrar>Cerrar</button></small></h2>
@@ -558,7 +596,7 @@ function kpis() {
 }
 
 // ---------- Despacho: qué pantalla se dibuja y qué transición toca ----------
-let faseAnterior = null, tickAnterior = null, ataquesAnterior = 0, fraseAnterior = '';
+let faseAnterior = null, tickAnterior = null, ataquesAnterior = 0, fraseAnterior = '', rachasAnterior = 0;
 function mostrar(id) { document.querySelectorAll('.pantalla').forEach(p => p.classList.toggle('on', p.id === id)); }
 function frases() {
   const f = '«' + E.jonatan.frase + '»';
@@ -584,7 +622,10 @@ function dibujar() {
   if (fase === 'dia' && antes === 'dia') {
     revisarAvisos(tickAnterior, E.tick);                       // Avisos de 30, 25, 15 y 5 ticks
     if (E.numAtaques > ataquesAnterior) anunciarAtaque();      // Jonatan entra en grande
+    else if (E.hoy.rachas > rachasAnterior) cartel('cartel', '¡Racha!', `3 mesas en 30 ticks sin perder a nadie: −10 de amenaza`, false, 2400);   // AGREGADO árboles
   }
+  rachasAnterior = E.hoy.rachas;
+  if ($('#mLibreta').classList.contains('on')) dibujarLibreta();   // AGREGADO árboles: la libreta abierta se actualiza sola
   tickAnterior = E.tick;
   ataquesAnterior = E.numAtaques;
   faseAnterior = fase;
@@ -1125,12 +1166,12 @@ function dibujarDia() {
   const fila = E.fila;
   $('#filaCuenta').textContent = `${fila.length} de ${E.filaMaxima}`;
   $('#fila').innerHTML = fila.length ? fila.map(gr => {
-    const pct = limitar(100 * gr.espera / 35, 0, 100), col = pct > 50 ? '#76B041' : pct > 25 ? '#FFB020' : '#FF4655';
+    const pct = limitar(100 * gr.espera / (35 + (gr.animo === 2 ? -5 : gr.animo ? 3 : 0)), 0, 100), col = pct > 50 ? '#76B041' : pct > 25 ? '#FFB020' : '#FF4655';
     const animo = pct > 50 ? 2 : pct > 25 ? 1 : 0;
     let caras = ''; for (let k = 0; k < gr.personas; k++) caras += cara(gr.turno * 5 + k, animo);
     return `<div class="grupo ${gr.siguiente ? 'sig' : ''}"><div class="caras">${caras}</div>
       <div class="info"><b>${esc(gr.nombre)} · ${plural(gr.personas, 'persona', 'personas')}</b>
-      <span class="tipo" style="background:${COLOR_TIPO[gr.tipo]}">${TIPOS[gr.tipo]}</span> ${gr.siguiente ? '<span class="chip am">Sigue</span>' : ''}
+      <span class="tipo" style="background:${COLOR_TIPO[gr.tipo]}">${TIPOS[gr.tipo]}</span> ${gr.siguiente ? '<span class="chip am">Sigue</span>' : ''} ${ANIMO_CHIP[gr.animo || 0]}
       <div class="pac"><i style="width:${pct}%;background:${col}"></i></div></div></div>`;
   }).join('') : '<div class="vacio">Nadie esperando.</div>';
 
@@ -1153,6 +1194,7 @@ function dibujarDia() {
   $('#eCocinaIco').innerHTML = E.cocina ? usarComida(E.cocina.plato, 'ico g') : '';
   $('#eCocina').textContent = E.cocina ? (E.cocina.lista ? `¡Listo para la mesa ${E.cocina.mesa}!` : `Mesa ${E.cocina.mesa}: faltan ${E.cocina.faltan}`) : 'Libre' + (E.mesero ? ` · mesero a la mesa ${E.mesero.mesa}` : '');
   $('#eHoy').textContent = `${E.hoy.atendidos} atendidos · ${E.hoy.perdidos} perdidos`;
+  dibujarRacha();                        // AGREGADO árboles
 
   // Reloj: el sol baja y la barra cambia de color
   const q = E.ticksDia - E.tick, cielo = cieloDelDia(q);
@@ -1641,6 +1683,7 @@ function dibujarTienda() {
       ${cifra('Ventas', pesos(h.ventas))}${cifra('Noche', pesos(h.noche))}${cifra('Reputación', h.reputacion)}</div>
       ${h.sinCobrar ? `<p class="sub">Se perdieron ${pesos(h.sinCobrar)} en cuentas sin cobrar.</p>` : ''}
       <p class="sub">Siguiente: <b>jornada ${E.jornada + 1}</b>. Para ganar necesitas ${pesos(E.metaDinero)} y reputación de ${E.metaRep} al final de la jornada 5.</p>` : '';
+  dibujarTramos();                       // AGREGADO árboles
 }
 
 function tablaRanking(resaltar) {
@@ -1750,6 +1793,9 @@ function dibujarDatos() {               // Para el informe: lo que muestran las 
     <tr><td>Ventas registradas en la partida</td><td>${E.ventasRegistradas}</td></tr>
     <tr><td>Jornadas en el historial</td><td>${E.historial.length}</td></tr>
     <tr><td>Calles de la ciudad (grafo) / cerradas por Jonatan</td><td>${N.calles.length} / ${N.calles.filter(c => c.cerrada).length}</td></tr>
+    <tr><td>Familias en la libreta (árbol AVL) / altura / rotaciones</td><td>${E.libreta.familias} de ${E.libreta.posibles} / ${E.libreta.altura} / ${E.libreta.rotaciones}</td></tr>
+    <tr><td>Árbol de segmentos del día: hojas (ticks) / nodos</td><td>${E.racha.hojas} / ${E.racha.nodos}</td></tr>
+    <tr><td>Mesas servidas en los últimos 30 ticks (consulta de rango)</td><td>${E.racha.servidas}</td></tr>
   </table>
   <h2 style="margin-top:14px">Menú de hoy</h2>
   <table class="t"><tr><th>Producto</th><th>Precio por persona</th><th>Preparación</th></tr>
@@ -1814,6 +1860,633 @@ prepararImagenes();
 dibujarRayos(); dibujarCafeFondo(); dibujarMeseroInicio(); dibujarClientesInicio(); dibujarSilueta(); comidaInicio();
 requestAnimationFrame(animar);
 fetch('/api/estado').then(r => r.json()).then(e => { E = e; dibujar(); });
+
+// =====================================================================
+// ÁRBOLES (AGREGADO): libreta de clientes (árbol AVL), racha y tramos del día (árbol de segmentos)
+// La página solo dibuja lo que manda C++: la forma del AVL viene en E.libreta.nodos (preorden, con la
+// posición de cada hijo) y las sumas de los tramos vienen calculadas por el árbol de segmentos.
+// =====================================================================
+
+const ANIMO_CHIP = ['', '<span class="chip ve" title="La última vez comieron: +3 ticks de paciencia y 10 % de propina">Vuelven contentos</span>',
+  '<span class="chip ro" title="La última vez se fueron sin comer: −5 ticks de paciencia">Vuelven molestos</span>',
+  '<span class="chip oro" title="3 visitas buenas: llegan como clientes frecuentes">Clientes fieles</span>'];
+
+function colorFicha(n) {                 // Color de cada familia en el árbol según la última visita
+  if (n.u === 1 && n.b >= 3) return '#E8A13A';    // Fiel
+  if (n.u === 1) return '#9BD27A';                // Comió
+  if (n.u === 2) return '#F48C93';                // Se fue sin comer
+  return '#F1EAD1';                               // Nueva (todavía no termina su visita)
+}
+
+function dibujarLibreta() {
+  const L = E && E.libreta;
+  if (!L || !L.nodos.length) { $('#libreta').innerHTML = '<div class="vacio">Todavía no ha llegado ninguna familia. Cuando llegue la primera, aparece aquí.</div>'; return; }
+  // Posición de cada nodo: x = su lugar en el recorrido en orden (alfabético), y = su profundidad
+  const N = L.nodos, orden = [];
+  const enOrden = i => { if (i < 0) return; enOrden(N[i].i); orden.push(i); enOrden(N[i].d); };
+  enOrden(0);
+  const col = {}; orden.forEach((k, j) => { col[k] = j; });
+  const ANCHO = 66, ALTO = 78, W = Math.max(orden.length * ANCHO, 520), niveles = Math.max(...N.map(n => n.n)) + 1, H = niveles * ALTO + 20;
+  const x = k => col[k] * ANCHO + ANCHO / 2 + (W - orden.length * ANCHO) / 2, y = k => 30 + N[k].n * ALTO;
+  let lineas = '', nodos = '';
+  N.forEach((n, k) => {
+    [n.i, n.d].forEach(h => { if (h >= 0) lineas += `<line x1="${x(k)}" y1="${y(k)}" x2="${x(h)}" y2="${y(h)}" stroke="#2B0A0D" stroke-width="2.5"/>`; });
+  });
+  N.forEach((n, k) => {
+    const nueva = n.a === L.ultima;
+    nodos += `<g transform="translate(${x(k)},${y(k)})"><title>Los ${esc(n.a)}: ${plural(n.v, 'visita', 'visitas')}, comió ${n.b}, se fue ${n.m} · altura ${n.h}</title>
+      ${nueva ? '<rect x="-34" y="-20" width="68" height="40" rx="14" fill="none" stroke="#DC0E20" stroke-width="3" stroke-dasharray="5 4"/>' : ''}
+      <rect x="-30" y="-16" width="60" height="32" rx="11" fill="${colorFicha(n)}" stroke="#2B0A0D" stroke-width="2.5"/>
+      <text y="1" text-anchor="middle" font-size="11" font-weight="900" fill="#2B0A0D">${esc(n.a.length > 8 ? n.a.slice(0, 7) + '.' : n.a)}</text>
+      <text y="12" text-anchor="middle" font-size="8.5" font-weight="800" fill="#6E2A2E">${n.v}× · h${n.h}</text></g>`;
+  });
+  const lista = orden.map(k => N[k]);
+  $('#libreta').innerHTML = `<p class="sub">Cada familia es un nodo, ordenado por apellido: a la izquierda los que van antes en el abecedario y a la derecha los que van después.
+    Buscar o anotar a una familia baja por una sola rama: <b>O(log n)</b>. Si una rama queda 2 niveles más larga que la otra, el árbol se arregla solo con una <b>rotación</b>.</p>
+    <div class="libStats"><span><b>${L.familias}</b>de ${L.posibles} familias</span><span><b>${L.altura}</b>de altura (un ABB sin balancear podría llegar a ${L.familias})</span>
+      <span><b>${L.rotaciones}</b>${L.rotaciones === 1 ? 'rotación' : 'rotaciones'}</span>${L.rotacion ? `<span>Última: ${esc(L.rotacion)}</span>` : ''}</div>
+    <div class="libArbol"><svg viewBox="0 0 ${W} ${H}" style="max-height:${Math.min(H, 460)}px">${lineas}${nodos}</svg></div>
+    <div class="libLeyenda"><span><i style="background:#9BD27A"></i>Comió la última vez</span><span><i style="background:#E8A13A"></i>Fiel (3 visitas buenas)</span>
+      <span><i style="background:#F48C93"></i>Se fue sin comer</span><span><i style="background:#F1EAD1"></i>Nueva</span>${L.ultima ? `<span>Línea roja: la última que llegó (Los ${esc(L.ultima)})</span>` : ''}</div>
+    <h2 style="margin-top:12px">Recorrido en orden <small>sale alfabético</small></h2>
+    <div class="libOrden">${lista.map(n => `<span style="background:${colorFicha(n)}">${esc(n.a)} · ${n.b}✓ ${n.m}✗</span>`).join('')}</div>`;
+}
+
+function dibujarRacha() {               // Casilla "Racha" del día: mesas servidas en los últimos 30 ticks (consulta de rango)
+  const R = E.racha, caja = $('#eRachaCaja');
+  if (!R) return;
+  let puntos = '';
+  for (let k = 0; k < R.meta; k++) puntos += `<i class="${k < R.servidas ? 'on' : ''}"></i>`;
+  caja.classList.toggle('cortada', R.perdidos > 0 && !R.espera);
+  caja.classList.toggle('lista', !R.perdidos && R.servidas >= R.meta - 1 && !R.espera);
+  $('#eRacha').innerHTML = R.espera ? `Lograda. Otra en ${plural(R.espera, 'tick', 'ticks')}` :
+    `<span class="puntos">${puntos}</span>${R.perdidos ? 'Se cortó: se fue un grupo' : `${Math.min(R.servidas, R.meta)} de ${R.meta} en ${R.ventana} ticks`}`;
+}
+
+function dibujarTramos() {              // Tienda: lo cobrado en el día, de 10 en 10 ticks, con el mejor y el peor tramo
+  const h = E.historial[E.historial.length - 1];
+  if (!h || !h.porBloque) { $('#tramos').innerHTML = ''; return; }
+  const max = Math.max(1, ...h.porBloque);
+  const mejorA = h.mejorDesde, mejorB = h.mejorDesde + 19, peorA = h.peorDesde, peorB = h.peorDesde + 19;
+  const barras = h.porBloque.map((v, b) => {
+    const a = b * 10 + 1, z = a + 9, enMejor = h.mejorDinero > 0 && a <= mejorB && z >= mejorA, enPeor = h.peorPerdidos > 0 && a <= peorB && z >= peorA;
+    return `<div class="${enMejor ? 'mejor' : enPeor ? 'peor' : ''}" style="height:${Math.max(2, 100 * v / max)}%" title="Ticks ${a}–${z}: ${pesos(v)}"></div>`;
+  }).join('');
+  $('#tramos').innerHTML = `<p class="sub">Dinero que dejaron las mesas durante el día, de 10 en 10 ticks. Cada barra y cada tramo es una consulta al árbol de segmentos: <b>O(log n)</b>.</p>
+    <div class="tramos">${barras}</div><div class="tramosEje">${h.porBloque.map((v, b) => `<span>${b * 10 + 1}</span>`).join('')}</div>
+    <div class="cifras">${cifra('Mejor tramo', h.mejorDinero > 0 ? `${mejorA}–${mejorB}` : '—', 'bien')}${cifra('Ganado ahí', pesos(Math.max(0, h.mejorDinero)))}
+      ${cifra('Peor tramo', h.peorPerdidos > 0 ? `${peorA}–${peorB}` : 'Ninguno', h.peorPerdidos > 0 ? 'mal' : '')}${cifra('Se fueron ahí', Math.max(0, h.peorPerdidos), h.peorPerdidos > 0 ? 'mal' : '')}
+      ${cifra('Rachas', h.rachas)}${cifra('Mesas servidas', h.servidas)}</div>`;
+}
+
+$('#bLibreta').addEventListener('click', () => { dibujarLibreta(); $('#mLibreta').classList.add('on'); });
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName === 'INPUT' || $('#escena').classList.contains('on')) return;
+  if (ev.key === 'l' || ev.key === 'L') {
+    const m = $('#mLibreta');
+    if (m.classList.contains('on')) m.classList.remove('on');
+    else if (!document.querySelector('.modal.on')) { dibujarLibreta(); m.classList.add('on'); }
+  }
+});
+
+// =====================================================================
+// 10. SONIDO: música y efectos hechos con el sintetizador del navegador (Web Audio)
+// No hay archivos de audio: cada nota y cada efecto se fabrica con osciladores y ruido,
+// así que funciona sin internet y toda la música es original del juego.
+// Solo es presentación: no cambia nada de la lógica (que sigue en C++).
+//   - Música: un tema por pantalla (inicio, día, noche, tienda, final). De día se acelera al atardecer.
+//   - Efectos: pasos, sentar, cocina, platos, caja, clientes, rachas, avisos, ataques, moto, entregas...
+//   - Botón "Sonido" (o tecla M): todo → solo efectos → silencio. Se recuerda en el navegador.
+// =====================================================================
+
+const SonidoMotor = (() => {
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);   // Nota MIDI → frecuencia (69 = La de 440 Hz)
+
+  function crearMotor(ac, salida) {              // Instrumentos sobre un contexto de audio (en vivo o para grabar)
+    const largo = ac.sampleRate * 2, buf = ac.createBuffer(1, largo, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < largo; i++) d[i] = Math.random() * 2 - 1;     // Ruido blanco (platillos, escobillas, sartén...)
+    const M = {};
+
+    function env(g, t, a, pico, dec, fin) {      // Envolvente: sube en "a" segundos hasta "pico" y cae en "dec"
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(pico, t + a);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0001, fin || 0.0001), t + a + dec);
+    }
+    function osc(tipo, f, t, dur, destino) {
+      const o = ac.createOscillator(); o.type = tipo; o.frequency.setValueAtTime(f, t);
+      o.connect(destino); o.start(t); o.stop(t + dur + 0.05); return o;
+    }
+    function ganancia(destino, valor) { const g = ac.createGain(); if (valor !== undefined) g.gain.value = valor; g.connect(destino); return g; }
+    function filtro(tipo, f, q, destino) { const b = ac.createBiquadFilter(); b.type = tipo; b.frequency.value = f; b.Q.value = q || 0.7; b.connect(destino); return b; }
+    function ruido(t, dur, destino) { const s = ac.createBufferSource(); s.buffer = buf; s.connect(destino); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02); return s; }
+    function tremolo(destino, t, fin, vel, prof) {   // Ganancia que tiembla (vibráfono, motor)
+      const g = ganancia(destino, 1 - prof), lfo = ac.createOscillator(), lg = ganancia(g.gain, prof);
+      lfo.frequency.value = vel; lfo.connect(lg); lfo.start(t); lfo.stop(fin); return g;
+    }
+
+    // ---------- Instrumentos (m = nota, t = cuándo, dur = cuánto, v = volumen) ----------
+    M.vibra = (m, t, dur, v, dest) => {          // Vibráfono: seno con un golpe brillante y trémolo
+      const largoNota = Math.max(0.6, dur * 1.6), g = ganancia(dest || salida); env(g, t, 0.005, v, largoNota);
+      osc('sine', hz(m), t, largoNota, tremolo(g, t, t + largoNota + 0.05, 5.5, 0.25));
+      osc('sine', hz(m) * 4, t, 0.25, ganancia(g, 0.12));
+    };
+    M.piano = (m, t, dur, v, dest) => {          // Piano eléctrico: modulación FM que se apaga sola
+      const largoNota = Math.max(0.35, dur * 1.3), g = ganancia(dest || salida); env(g, t, 0.006, v, largoNota);
+      const c = osc('sine', hz(m), t, largoNota, g);
+      const mod = ac.createOscillator(), mg = ac.createGain(); mod.frequency.value = hz(m);
+      mg.gain.setValueAtTime(hz(m) * 1.4, t); mg.gain.exponentialRampToValueAtTime(hz(m) * 0.05, t + 0.5);
+      mod.connect(mg); mg.connect(c.frequency); mod.start(t); mod.stop(t + largoNota + 0.05);
+    };
+    M.bajo = (m, t, dur, v, dest) => {           // Contrabajo: triángulo filtrado
+      const g = ganancia(dest || salida), f = filtro('lowpass', 700, 1, g);
+      env(g, t, 0.012, v, Math.max(0.25, dur * 0.95), v * 0.15);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.25, dur * 0.95) + 0.15);
+      osc('triangle', hz(m), t, Math.max(0.25, dur) + 0.2, f);
+    };
+    M.bajoSint = (m, t, dur, v, dest) => {       // Bajo de sintetizador (noche)
+      const g = ganancia(dest || salida), f = filtro('lowpass', 900, 4, g);
+      f.frequency.setValueAtTime(1400, t); f.frequency.exponentialRampToValueAtTime(220, t + dur);
+      env(g, t, 0.005, v, dur);
+      osc('sawtooth', hz(m), t, dur, f);
+    };
+    M.pulso = (m, t, dur, v, dest) => {          // Arpegio de la noche: pulso corto
+      const g = ganancia(dest || salida), f = filtro('lowpass', 2400, 2, g);
+      env(g, t, 0.003, v, Math.max(0.12, dur));
+      osc('square', hz(m), t, dur + 0.15, f);
+    };
+    M.lead = (m, t, dur, v, dest) => {           // Melodía de la noche: dos ondas desafinadas, suaves
+      const g = ganancia(dest || salida), f = filtro('lowpass', 1900, 1.5, g);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.04);
+      g.gain.setValueAtTime(v * 0.85, t + dur * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.25);
+      [-9, 9].forEach(c => { const o = osc(c < 0 ? 'sawtooth' : 'square', hz(m), t, dur + 0.3, f); o.detune.value = c; });
+    };
+    M.pad = (m, t, dur, v, dest) => {            // Colchón suave: dos sierras desafinadas
+      const g = ganancia(dest || salida), f = filtro('lowpass', 1100, 0.8, g);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + Math.min(0.6, dur * 0.4));
+      g.gain.setValueAtTime(v, t + dur * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.4);
+      [-7, 7].forEach(c => { const o = osc('sawtooth', hz(m), t, dur + 0.45, f); o.detune.value = c; });
+    };
+    M.metal = (m, t, dur, v, dest) => {          // Trompeta de caricatura: sierra que abre el filtro, con vibrato
+      const g = ganancia(dest || salida), f = filtro('lowpass', 600, 2, g);
+      f.frequency.setValueAtTime(500, t); f.frequency.linearRampToValueAtTime(2600, t + 0.06); f.frequency.exponentialRampToValueAtTime(1300, t + Math.max(0.15, dur));
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.03); g.gain.setValueAtTime(v * 0.8, t + dur * 0.85); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+      const o = osc('sawtooth', hz(m), t, dur + 0.15, f);
+      const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 6; lg.gain.value = 9;
+      lfo.connect(lg); lg.connect(o.detune); lfo.start(t + 0.12); lfo.stop(t + dur + 0.2);
+    };
+    M.campana = (m, t, dur, v, dest) => {        // Campana: parciales que no son armónicos
+      const g = ganancia(dest || salida); env(g, t, 0.002, v, Math.max(0.5, dur));
+      [[1, 1], [2.76, 0.4], [5.4, 0.2]].forEach(([k, a]) => osc('sine', hz(m) * k, t, Math.max(0.5, dur) + 0.1, ganancia(g, a)));
+    };
+    M.bombo = (t, v, dest) => {
+      const g = ganancia(dest || salida); env(g, t, 0.002, v, 0.32);
+      const o = osc('sine', 160, t, 0.35, g); o.frequency.exponentialRampToValueAtTime(52, t + 0.14);
+    };
+    M.caja = (t, v, dest) => {                   // Redoblante
+      const g = ganancia(dest || salida), f = filtro('bandpass', 1900, 0.9, g); env(g, t, 0.002, v, 0.16); ruido(t, 0.18, f);
+      const g2 = ganancia(dest || salida); env(g2, t, 0.002, v * 0.5, 0.08); osc('triangle', 190, t, 0.1, g2);
+    };
+    M.escobilla = (t, v, dest) => {              // Escobilla de jazz
+      const g = ganancia(dest || salida), f = filtro('bandpass', 3200, 0.6, g);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); ruido(t, 0.25, f);
+    };
+    M.platillo = (t, v, abierto, dest) => {      // Hi-hat
+      const g = ganancia(dest || salida), f = filtro('highpass', 7000, 0.8, g); env(g, t, 0.001, v, abierto ? 0.28 : 0.045); ruido(t, abierto ? 0.3 : 0.06, f);
+    };
+    M.maraca = (t, v, dest) => { const g = ganancia(dest || salida), f = filtro('bandpass', 6500, 1.5, g); env(g, t, 0.004, v, 0.07); ruido(t, 0.09, f); };
+    M.aro = (t, v, dest) => { const g = ganancia(dest || salida), f = filtro('bandpass', 2400, 6, g); env(g, t, 0.001, v, 0.05); osc('square', 820, t, 0.06, f); };
+    M.timbal = (m, t, v, dest) => {              // Timbal de orquesta (fanfarrias y ataques)
+      const g = ganancia(dest || salida); env(g, t, 0.003, v, 0.9);
+      const o = osc('sine', hz(m) * 1.08, t, 1, g); o.frequency.exponentialRampToValueAtTime(hz(m), t + 0.08);
+      const g2 = ganancia(dest || salida), f = filtro('lowpass', 400, 1, g2); env(g2, t, 0.002, v * 0.6, 0.25); ruido(t, 0.3, f);
+    };
+    Object.assign(M, {ac, salida, ruido, osc, ganancia, filtro, env, tremolo});
+    return M;
+  }
+
+  function crearSala(ac, destino, segundos, mezcla) {   // Eco suave de salón (reverberación): lo que entra aquí suena con eco
+    const n = Math.floor(ac.sampleRate * segundos), ir = ac.createBuffer(2, n, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
+    const conv = ac.createConvolver(); conv.buffer = ir;
+    const g = ac.createGain(); g.gain.value = mezcla;
+    conv.connect(g); g.connect(destino);
+    return conv;
+  }
+
+  // ---------- Temas (toda la música es original del juego) ----------
+  // Cada tema: tempo (bpm), acordes (notas MIDI), raíz del bajo, melodía por compás [tiempo, nota, duración] y estilo.
+  const TEMAS = {
+    inicio: {                                     // "¡Llegó el crítico!": ragtime de caricatura en Do mayor
+      bpm: 132, swing: 0, estilo: 'ragtime',
+      acordes: [[60, 64, 67], [61, 64, 67, 69], [62, 65, 69], [59, 65, 67], [60, 64, 67], [58, 64, 67, 72], [60, 65, 69], [59, 62, 65, 67]],
+      raiz: [36, 45, 38, 43, 36, 36, 41, 43],
+      mel: [[[0, 72, .5], [.5, 76, .5], [1, 79, 1], [2, 76, .5], [2.5, 79, .5], [3, 84, 1]], [[0, 81, 1.5], [1.5, 79, .5], [2, 76, 1], [3, 73, 1]],
+            [[0, 74, 1], [1, 77, .5], [1.5, 81, 1.5], [3, 77, 1]], [[0, 79, 2], [2, 77, .5], [2.5, 74, .5], [3, 71, 1]],
+            [[0, 72, .5], [.5, 76, .5], [1, 79, 1], [2, 76, .5], [2.5, 79, .5], [3, 84, 1]], [[0, 82, 1], [1, 79, .5], [1.5, 76, .5], [2, 72, 2]],
+            [[0, 77, 1], [1, 81, 1], [2, 84, 1], [3, 81, 1]], [[0, 79, 1], [1, 77, .5], [1.5, 76, .5], [2, 74, 1], [3, 71, 1]]]
+    },
+    dia: {                                        // "Café en hora pico": bossa jazz en Fa mayor (se acelera al atardecer)
+      bpm: 112, swing: 0.12, estilo: 'bossa',
+      acordes: [[57, 60, 64], [57, 60, 65], [58, 62, 65], [58, 64, 67], [55, 60, 64], [54, 60, 64], [58, 62, 65], [58, 64, 67]],
+      raiz: [41, 38, 43, 36, 45, 38, 43, 36],
+      mel: [[[0, 72, 1], [1.5, 69, .5], [2, 72, .5], [2.5, 74, 1], [3.5, 72, .5]], [[0, 69, 1.5], [2, 65, .5], [2.5, 67, .5], [3, 69, 1]],
+            [[0, 70, .5], [.5, 74, 1], [2, 77, 1], [3, 74, .5], [3.5, 70, .5]], [[0, 72, 2], [2.5, 70, .5], [3, 67, 1]],
+            [[0, 76, 1], [1, 72, .5], [1.5, 69, 1], [3, 72, 1]], [[0, 74, .5], [.5, 78, 1.5], [2, 74, 1], [3, 72, .5], [3.5, 69, .5]],
+            [[0, 70, 1], [1, 74, 1], [2, 77, 1.5], [3.5, 76, .5]], [[0, 77, .5], [.5, 76, .5], [1, 74, .5], [1.5, 72, .5], [2, 70, 1], [3, 67, 1]]]
+    },
+    noche: {                                      // "Ruta nocturna": synthwave en La menor (más fuerte en un desvío)
+      bpm: 96, swing: 0, estilo: 'synth', vol: 1.8,
+      acordes: [[57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62], [57, 60, 64], [53, 57, 60], [55, 60, 64], [55, 59, 62]],
+      raiz: [45, 41, 48, 43, 45, 41, 48, 43],
+      mel: [[[0, 76, 2], [2, 74, 1], [3, 72, 1]], [[0, 72, 3], [3, 69, 1]], [[0, 67, 1.5], [1.5, 72, 1.5], [3, 76, 1]], [[0, 74, 4]],
+            [[0, 81, 1], [1, 79, 1], [2, 76, 2]], [[0, 77, 2], [2, 76, 1], [3, 72, 1]], [[0, 72, 1], [1, 74, 1], [2, 76, 2]], [[0, 71, 2], [2, 74, 2]]]
+    },
+    tienda: {                                     // "Caja registradora": balada tranquila en Do
+      bpm: 84, swing: 0.1, estilo: 'balada', vol: 1.25,
+      acordes: [[60, 65, 69], [59, 65, 67], [59, 64, 67], [61, 64, 67]],
+      raiz: [38, 43, 36, 45],
+      mel: [[[1, 77, 1], [2, 76, 1], [3, 74, 1]], [[0, 71, 3]], [[1, 72, 1], [2, 76, 1], [3, 79, 1]], [[0, 76, 2], [2, 73, 2]]]
+    },
+    victoria: {                                   // "Cinco estrellas": fanfarria en Si bemol
+      bpm: 120, swing: 0, estilo: 'fanfarria', vol: 1.3,
+      acordes: [[58, 62, 65], [58, 63, 67], [57, 60, 65], [58, 62, 65]],
+      raiz: [34, 39, 41, 34],
+      mel: [[[0, 70, .5], [.5, 74, .5], [1, 77, 1], [2, 82, 2]], [[0, 79, 1], [1, 75, 1], [2, 79, 1], [3, 82, 1]], [[0, 81, 1.5], [1.5, 79, .5], [2, 77, 1], [3, 72, 1]], [[0, 82, 3]]]
+    },
+    derrota: {                                    // "Mañana será otro día": lenta en Re menor
+      bpm: 72, swing: 0, estilo: 'triste', vol: 1.25,
+      acordes: [[57, 62, 65], [58, 62, 65], [55, 58, 62], [57, 61, 64]],
+      raiz: [38, 34, 43, 45],
+      mel: [[[0, 74, 2], [2, 72, 1], [3, 69, 1]], [[0, 70, 3], [3, 69, 1]], [[0, 67, 2], [2, 70, 2]], [[0, 69, 4]]]
+    }
+  };
+
+  // Duración de un compás de 4 tiempos. intensidad 1 y 2 = más rápido (atardecer y últimos ticks)
+  function compas(tema, intensidad) { return 4 * 60 / (tema.bpm * (intensidad === 2 ? 1.2 : intensidad === 1 ? 1.1 : 1)); }
+
+  // Programa un compás completo del tema empezando en t0. "n" cuenta los compases (para variar en cada vuelta).
+  function programarCompas(M, tema, n, t0, dest, intensidad) {
+    const k = n % tema.acordes.length, vuelta = Math.floor(n / tema.acordes.length);
+    const dur = compas(tema, intensidad), b = dur / 4;
+    const tt = x => t0 + (x + ((x % 1) === 0.5 ? tema.swing : 0)) * b;      // Swing: el "y" de cada tiempo llega un poquito tarde
+    const ac = tema.acordes[k], r = tema.raiz[k], sig = tema.raiz[(k + 1) % tema.raiz.length];
+    if (!dest._vol) { dest._vol = M.ac.createGain(); dest._vol.gain.value = tema.vol || 1; dest._vol.connect(dest); }
+    const centro = dest._vol;                     // Todo el tema pasa por aquí (cada tema tiene su volumen)
+    const lado = x => {                           // Cada instrumento en su sitio: negativo = izquierda, positivo = derecha
+      const clave = '_lado' + x;
+      if (!centro[clave]) { const p = M.ac.createStereoPanner(); p.pan.value = x; p.connect(centro); centro[clave] = p; }
+      return centro[clave];
+    };
+    const IZQ = lado(-0.35), DER = lado(0.3), ALTO = lado(0.45);
+    const melodia = (inst, vol, lugar) => tema.mel[k].forEach(([x, m, d]) => M[inst](m, tt(x), d * b * 0.92, vol, lugar || DER));
+
+    if (tema.estilo === 'bossa') {                // Bossa jazz: bajo caminando, piano a contratiempo, escobillas
+      [r, r + 7, r + 12, sig + (sig > r ? -1 : 1)].forEach((m, i) => M.bajo(m, tt(i), b * 0.9, 0.34, centro));
+      [1.5, 3].forEach(x => ac.forEach(m => M.piano(m, tt(x), b * 0.6, 0.06, IZQ)));
+      if (vuelta % 2 === 1) ac.forEach(m => M.piano(m, tt(0), b * 1.5, 0.05, IZQ));
+      M.bombo(tt(0), 0.5, centro); M.bombo(tt(2.5), 0.32, centro);
+      [1, 3].forEach(x => M.aro(tt(x), 0.10, centro));
+      for (let x = 0; x < 4; x += 0.5) M.escobilla(tt(x), x % 1 ? 0.05 : 0.08, ALTO);
+      if (intensidad > 0) for (let x = 0; x < 4; x += 0.25) M.maraca(t0 + x * b, x % 1 ? 0.03 : 0.05, lado(-0.5));
+      if (intensidad === 2) [0, 1, 2, 3].forEach(x => M.aro(tt(x + 0.5), 0.07, centro));
+      if (vuelta > 0 || intensidad > 0) melodia('vibra', 0.19);           // La primera vuelta es solo ritmo; luego entra el vibráfono
+    } else if (tema.estilo === 'ragtime') {       // Oom-pah: bajo en 1 y 3, acordes en 2 y 4
+      [0, 2].forEach((x, i) => M.bajo(i ? r + 7 : r, tt(x), b * 0.8, 0.38, centro));
+      [1, 3].forEach(x => ac.forEach(m => M.piano(m, tt(x), b * 0.4, 0.07, IZQ)));
+      M.bombo(tt(0), 0.45, centro); M.bombo(tt(2), 0.4, centro); M.caja(tt(1), 0.12, centro); M.caja(tt(3), 0.14, centro);
+      for (let x = 0; x < 4; x += 0.5) M.platillo(tt(x), 0.05, false, ALTO);
+      melodia('metal', 0.12, centro);
+    } else if (tema.estilo === 'synth') {         // Synthwave: arpegio en semicorcheas, bajo que pulsa, colchón
+      const notas = [ac[0], ac[1], ac[2], ac[0] + 12, ac[2], ac[1], ac[0] + 12, ac[2] + 12];
+      for (let i = 0; i < 16; i++) M.pulso(notas[i % 8] + 12, t0 + i * b / 4, b / 4 * 0.8, 0.034, i % 2 ? IZQ : DER);
+      for (let i = 0; i < 8; i++) M.bajoSint(r + (i % 2 ? 12 : 0), t0 + i * b / 2, b / 2 * 0.9, 0.085, centro);
+      ac.forEach((m, i) => M.pad(m, t0, dur * 0.98, 0.026, i % 2 ? IZQ : DER));
+      M.bombo(t0, 0.38, centro); M.bombo(t0 + 2 * b, 0.38, centro); if (intensidad > 0) M.bombo(t0 + 2.75 * b, 0.28, centro);
+      M.caja(t0 + b, 0.15, centro); M.caja(t0 + 3 * b, 0.15, centro);
+      for (let x = 0; x < 4; x += 0.5) M.platillo(t0 + x * b, x === 3.5 ? 0.05 : 0.035, x === 3.5, ALTO);
+      melodia('lead', vuelta % 2 === 1 || intensidad > 0 ? 0.042 : 0.026, centro);   // Melodía suave en la primera vuelta; más fuerte después (y en un desvío)
+    } else if (tema.estilo === 'balada') {        // Tienda: acordes largos y escobillas suaves
+      ac.forEach(m => M.piano(m, tt(0), dur * 0.9, 0.07, IZQ));
+      ac.forEach(m => M.piano(m + 12, tt(2.5), b, 0.03, DER));
+      M.bajo(r, tt(0), b * 1.8, 0.3, centro); M.bajo(r + 7, tt(2), b * 1.6, 0.24, centro);
+      for (let x = 0; x < 4; x += 1) M.escobilla(tt(x), 0.045, ALTO);
+      if (vuelta % 2 === 1) melodia('piano', 0.12);
+    } else if (tema.estilo === 'fanfarria') {     // Victoria: metales y timbales la primera vez, luego más tranquilo
+      M.bajo(r, tt(0), b * 1.8, 0.3, centro); M.bajo(r + 7, tt(2), b * 1.8, 0.26, centro);
+      if (vuelta === 0) {
+        ac.forEach(m => M.metal(m, tt(0), b * 0.9, 0.05, IZQ));
+        ac.forEach(m => M.metal(m, tt(2), b * 1.8, 0.045, IZQ));
+        M.timbal(r + 12, tt(0), 0.5, centro); M.timbal(r + 19, tt(2), 0.4, centro);
+        M.caja(tt(1), 0.1, centro); M.caja(tt(3), 0.1, centro); M.caja(tt(3.5), 0.07, centro);
+        melodia('metal', 0.12, centro);
+      } else {
+        ac.forEach((m, i) => M.pad(m, t0, dur, 0.022, i % 2 ? IZQ : DER));
+        for (let x = 0; x < 4; x += 1) M.escobilla(tt(x), 0.05, ALTO);
+        melodia('vibra', 0.16);
+      }
+    } else {                                      // Derrota: colchón y piano lento
+      ac.forEach((m, i) => M.pad(m, t0, dur, 0.028, i % 2 ? IZQ : DER));
+      M.bajo(r, tt(0), dur * 0.9, 0.28, centro);
+      melodia('piano', 0.12);
+    }
+  }
+
+  // ---------- Efectos ----------
+  function efecto(M, nombre, t, dest, extra) {
+    const notas = (inst, lista, paso, vol) => lista.forEach((m, i) => M[inst](m, t + i * paso, paso * 1.5, vol, dest));
+    const golpeRuido = (tipo, f, q, vol, dec, ataque) => { const g = M.ganancia(dest), fl = M.filtro(tipo, f, q, g); M.env(g, t, ataque || 0.002, vol, dec); M.ruido(t, dec + 0.05, fl); };
+    switch (nombre) {
+      case 'paso':                                // Pasito sobre la baldosa (dos tonos que se alternan)
+        golpeRuido('bandpass', 380 + (extra || 0) * 90, 3, 0.28, 0.06);
+        { const g = M.ganancia(dest); M.env(g, t, 0.002, 0.11, 0.05); M.osc('sine', 120 + (extra || 0) * 15, t, 0.06, g); }
+        break;
+      case 'choque': { const g = M.ganancia(dest); M.env(g, t, 0.002, 0.25, 0.14); const o = M.osc('square', 140, t, 0.15, M.filtro('lowpass', 500, 1, g)); o.frequency.exponentialRampToValueAtTime(70, t + 0.12); break; }
+      case 'tic': M.aro(t, 0.32, dest); M.aro(t + 0.11, 0.16, dest); break;                                   // Esperar: reloj
+      case 'sentar': notas('vibra', [72, 76, 79], 0.06, 0.20); break;                                         // Sienta al grupo
+      case 'puerta': M.campana(88, t, 0.5, 0.09, dest); M.campana(84, t + 0.12, 0.6, 0.07, dest); break;    // Campanita de la puerta: llegó un grupo
+      case 'contentos': notas('vibra', [76, 79, 84, 88], 0.07, 0.14); break;                                  // Vuelven contentos
+      case 'fieles': notas('campana', [84, 88, 91, 96], 0.08, 0.08); notas('vibra', [72, 76, 79, 84], 0.08, 0.12); break;   // Clientes fieles (VIP)
+      case 'molestos': { const g = M.ganancia(dest), f = M.filtro('lowpass', 900, 2, g); M.env(g, t, 0.01, 0.24, 0.45); const o = M.osc('sawtooth', 160, t, 0.5, f); o.frequency.linearRampToValueAtTime(115, t + 0.45); break; }
+      case 'sarten':                              // La cocina empieza: chispazo y sartén
+        { const g = M.ganancia(dest), f = M.filtro('highpass', 3000, 0.5, g);
+          g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9); M.ruido(t, 0.95, f); }
+        M.campana(79, t, 0.2, 0.05, dest); break;
+      case 'listo': M.campana(91, t, 0.6, 0.15, dest); M.campana(91, t + 0.16, 0.8, 0.12, dest); break;    // ¡Plato listo! (campana de cocina)
+      case 'recoger': golpeRuido('bandpass', 2400, 2, 0.10, 0.12, 0.005); M.vibra(84, t + 0.05, 0.1, 0.08, dest); break;
+      case 'servir': M.campana(96, t, 0.25, 0.07, dest); notas('vibra', [79, 84], 0.07, 0.16); break;        // Plato en la mesa
+      case 'caja':                                // ¡Ka-ching!
+        golpeRuido('bandpass', 1200, 3, 0.2, 0.08);
+        M.campana(96, t + 0.08, 0.7, 0.12, dest); M.campana(100, t + 0.13, 0.7, 0.09, dest);
+        for (let i = 0; i < 5; i++) M.campana(100 + (i % 3) * 3, t + 0.22 + i * 0.05, 0.15, 0.035, dest);
+        break;
+      case 'propina': for (let i = 0; i < 4; i++) M.campana(98 + i * 2, t + i * 0.05, 0.2, 0.07, dest); break;
+      case 'termino': notas('vibra', [77, 81], 0.08, 0.10); break;                                            // Una mesa terminó y dejó su cuenta
+      case 'error': { const g = M.ganancia(dest); M.env(g, t, 0.004, 0.09, 0.16); M.osc('triangle', 220, t, 0.18, g); break; }
+      case 'enojo':                               // Un grupo se fue sin comer
+        { const g = M.ganancia(dest), f = M.filtro('lowpass', 1200, 3, g); M.env(g, t, 0.01, 0.18, 0.6);
+          const o = M.osc('sawtooth', 300, t, 0.65, f); o.frequency.exponentialRampToValueAtTime(90, t + 0.6); }
+        M.bombo(t, 0.3, dest); break;
+      case 'amenaza': M.timbal(38, t, 0.3, dest); break;                                                     // La barra de Jonatan sube
+      case 'racha':                               // ¡Racha! arpegio que sube y brillo
+        notas('vibra', [72, 76, 79, 84, 88, 91], 0.055, 0.16); M.campana(96, t + 0.35, 0.8, 0.07, dest);
+        { const g = M.ganancia(dest), f = M.filtro('bandpass', 4000, 0.8, g); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); M.ruido(t, 0.6, f); }
+        break;
+      case 'aviso': M.campana(81, t, 0.9, 0.13, dest); M.campana(81, t + 0.3, 0.9, 0.09, dest); break;      // Atardece / última llamada
+      case 'alarma': for (let i = 0; i < 3; i++) { M.campana(86, t + i * 0.2, 0.25, 0.11, dest); M.campana(83, t + i * 0.2 + 0.1, 0.25, 0.09, dest); } break;
+      case 'ataque':                              // Jonatan entra: golpe de orquesta y metales que bajan
+        M.timbal(38, t, 0.55, dest); M.timbal(38, t + 0.18, 0.4, dest);
+        [[50, 53, 56], [49, 52, 55]].forEach((ac, i) => ac.forEach(m => M.metal(m, t + 0.05 + i * 0.32, 0.3 + i * 0.4, 0.07, dest)));
+        golpeRuido('lowpass', 2500, 1, 0.22, 0.7);
+        break;
+      case 'cierre':                              // Calle cerrada: frenazo y pito
+        { const g = M.ganancia(dest), f = M.filtro('bandpass', 2600, 8, g); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.15, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+          const o = M.osc('sawtooth', 1300, t, 0.75, f); o.frequency.linearRampToValueAtTime(900, t + 0.7); }
+        [0.75, 1.0].forEach(d => { const g2 = M.ganancia(dest), f2 = M.filtro('lowpass', 1500, 1, g2); M.env(g2, t + d, 0.01, 0.08, 0.2); M.osc('square', 440, t + d, 0.22, f2); M.osc('square', 554, t + d, 0.22, f2); });
+        break;
+      case 'clicNodo': M.vibra(72 + Math.min(14, (extra || 0) * 2), t, 0.1, 0.11, dest); break;             // Trazar la ruta: sube con cada esquina
+      case 'quitar': M.vibra(67, t, 0.08, 0.08, dest); break;
+      case 'elegir': M.vibra(84, t, 0.1, 0.1, dest); M.vibra(88, t + 0.05, 0.1, 0.07, dest); break;
+      case 'gps': [0, 0.14].forEach(d => { const g = M.ganancia(dest); M.env(g, t + d, 0.002, 0.11, 0.1); M.osc('sine', 1760, t + d, 0.11, g); }); break;
+      case 'entrega':                             // Timbre de la casa y monedas
+        M.campana(83, t, 0.5, 0.10, dest); M.campana(79, t + 0.22, 0.7, 0.09, dest);
+        for (let i = 0; i < 4; i++) M.campana(98 + i * 2, t + 0.45 + i * 0.05, 0.2, 0.035, dest);
+        break;
+      case 'frio': notas('piano', [64, 60, 56], 0.16, 0.12); break;                                           // Pedido frío
+      case 'perfecta': notas('metal', [72, 76, 79, 84], 0.09, 0.10); M.timbal(48, t + 0.36, 0.35, dest); break;
+      case 'telefono': for (let i = 0; i < 2; i++) for (let k = 0; k < 6; k++) { const s = t + i * 0.55 + k * 0.05, g = M.ganancia(dest); M.env(g, s, 0.002, 0.12, 0.045); M.osc('square', k % 2 ? 1320 : 1100, s, 0.05, M.filtro('lowpass', 3000, 1, g)); } break;
+      case 'compra': notas('campana', [84, 88, 91], 0.06, 0.08); efecto(M, 'caja', t + 0.1, dest); break;  // Mejora comprada
+      case 'papel':                               // Se abre una tarjeta
+        { const g = M.ganancia(dest), f = M.filtro('bandpass', 2200, 0.7, g); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.1, t + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); M.ruido(t, 0.24, f); }
+        break;
+      case 'boton': M.vibra(79, t, 0.06, 0.08, dest); break;
+      case 'manana': notas('vibra', [72, 76, 79, 84, 79, 84], 0.09, 0.13); break;                            // Empieza la jornada
+      case 'atardecer': [[65, 69, 72], [62, 65, 69], [58, 62, 65]].forEach((ac, i) => ac.forEach(m => M.pad(m, t + i * 0.7, 1.2, 0.028, dest))); M.campana(77, t + 1.6, 1.4, 0.07, dest); break;
+      case 'estrella': M.campana(84 + (extra || 0) * 2, t, 0.8, 0.11, dest); M.vibra(72 + (extra || 0) * 2, t, 0.3, 0.11, dest); break;   // Estrella ganada
+      case 'sinEstrella': M.aro(t, 0.18, dest); break;                                                       // Estrella vacía
+      case 'sello': M.bombo(t, 0.6, dest); golpeRuido('lowpass', 1200, 1, 0.22, 0.15); break;
+      case 'empezar': notas('metal', [67, 72, 76, 79], 0.08, 0.10); M.timbal(36, t + 0.32, 0.4, dest); M.campana(91, t + 0.34, 0.7, 0.07, dest); break;
+    }
+  }
+  return {crearMotor, crearSala, programarCompas, efecto, TEMAS, compas};
+})();
+
+// ---------- Sonido en vivo dentro del juego ----------
+const Sonido = (() => {
+  let ac = null, busMusica = null, busEfectos = null, M = null;
+  let modo = 'todo';
+  try { modo = localStorage.getItem('rr_sonido') || 'todo'; } catch (e) {}
+  let tema = null, temaBus = null, compasN = 0, proximo = 0, intensidad = 0;
+
+  function iniciar() {                           // El navegador solo deja sonar después de un clic o una tecla
+    if (ac) { if (ac.state === 'suspended' && !document.hidden) ac.resume(); return; }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try { ac = new Ctx(); } catch (e) { ac = null; return; }
+    const comp = ac.createDynamicsCompressor();  // Compresor: empareja volúmenes y evita que algo suene roto
+    comp.threshold.value = -16; comp.ratio.value = 5; comp.knee.value = 10; comp.attack.value = 0.004; comp.release.value = 0.25;
+    const master = ac.createGain(); master.gain.value = 1;
+    const graves = ac.createBiquadFilter(); graves.type = 'highpass'; graves.frequency.value = 38;   // Quita retumbos que los parlantes no dan
+    graves.connect(comp); comp.connect(master); master.connect(ac.destination);
+    busMusica = ac.createGain(); busEfectos = ac.createGain();
+    busMusica.gain.value = volMusica(); busEfectos.gain.value = volEfectos();
+    busMusica.connect(graves); busEfectos.connect(graves);
+    const sala = SonidoMotor.crearSala(ac, graves, 1.6, 0.5), envio = ac.createGain();   // Un poquito de eco de salón
+    envio.gain.value = 0.35; busMusica.connect(sala); busEfectos.connect(envio); envio.connect(sala);
+    M = SonidoMotor.crearMotor(ac, busEfectos);
+    setInterval(programar, 60);
+    actualizarMusica();
+  }
+  const volMusica = () => modo === 'todo' ? 0.7 : 0;
+  const volEfectos = () => modo === 'nada' ? 0 : 1;
+  function cambiarModo() {
+    modo = modo === 'todo' ? 'efectos' : modo === 'efectos' ? 'nada' : 'todo';
+    try { localStorage.setItem('rr_sonido', modo); } catch (e) {}
+    iniciar();
+    if (ac) { busMusica.gain.setTargetAtTime(volMusica(), ac.currentTime, 0.15); busEfectos.gain.setTargetAtTime(volEfectos(), ac.currentTime, 0.05); }
+    etiqueta();
+    brindis(modo === 'todo' ? '♪ Música y efectos' : modo === 'efectos' ? '♪ Solo efectos (sin música)' : '♪ Silencio');
+  }
+  function etiqueta() {
+    const b = document.querySelector('#bSonido');
+    if (!b) return;
+    b.textContent = modo === 'todo' ? '♪ Sonido' : modo === 'efectos' ? '♪ Efectos' : '♪ Silencio';
+    b.classList.toggle('apagado', modo === 'nada');
+  }
+
+  function programar() {                         // Programa la música un poco antes de que suene (así no se corta)
+    if (!ac || !tema || ac.state !== 'running') return;
+    const T = SonidoMotor.TEMAS[tema];
+    if (proximo < ac.currentTime) proximo = ac.currentTime + 0.05;   // Si la pestaña estuvo dormida, no se amontonan notas
+    while (proximo < ac.currentTime + 0.3) {
+      SonidoMotor.programarCompas(M, T, compasN, proximo, temaBus, intensidad);
+      proximo += SonidoMotor.compas(T, intensidad);
+      compasN++;
+    }
+  }
+  function ponerTema(nombre) {                   // Cambia de tema con un fundido corto
+    if (!ac || nombre === tema) return;
+    if (temaBus) { const viejo = temaBus; viejo.gain.cancelScheduledValues(ac.currentTime); viejo.gain.setTargetAtTime(0, ac.currentTime, 0.3); setTimeout(() => viejo.disconnect(), 3000); }
+    tema = nombre;
+    temaBus = ac.createGain(); temaBus.gain.value = 0.0001; temaBus.connect(busMusica);
+    temaBus.gain.setTargetAtTime(1, ac.currentTime + 0.1, 0.25);
+    compasN = 0; proximo = ac.currentTime + 0.15;
+  }
+  function actualizarMusica() {                  // Qué tema toca según la pantalla
+    if (!ac) return;
+    if (!E || E.fase === 'inicio') { ponerTema('inicio'); intensidad = 0; }
+    else if (E.fase === 'dia') { ponerTema('dia'); const q = E.ticksDia - E.tick; intensidad = q <= 5 ? 2 : q <= 30 ? 1 : 0; }
+    else if (E.fase === 'noche') { ponerTema('noche'); intensidad = E.noche && E.noche.estado === 'desvio' ? 1 : 0; }
+    else if (E.fase === 'tienda') { ponerTema('tienda'); intensidad = 0; }
+    else { ponerTema(E.gano ? 'victoria' : 'derrota'); intensidad = 0; }
+  }
+  function agachar(seg) {                        // Baja la música un momento para que se oiga un efecto grande
+    if (!ac || !temaBus) return;
+    const t = ac.currentTime; temaBus.gain.cancelScheduledValues(t); temaBus.gain.setTargetAtTime(0.4, t, 0.05); temaBus.gain.setTargetAtTime(1, t + seg, 0.4);
+  }
+  function efecto(nombre, retraso, extra) {
+    if (!ac || modo === 'nada' || ac.state !== 'running') return;
+    SonidoMotor.efecto(M, nombre, ac.currentTime + 0.01 + (retraso || 0), busEfectos, extra);
+  }
+
+  // ---------- Motor de la moto (mientras viaja) ----------
+  let moto = null;
+  function motoArranca() {
+    if (!ac || modo === 'nada' || moto) return;
+    const t = ac.currentTime, g = ac.createGain();
+    g.connect(busEfectos);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.08, t + 0.25);
+    const temb = M.ganancia(g, 0.6), lfo = ac.createOscillator(), lg = M.ganancia(temb.gain, 0.4);   // Temblor del motor
+    lfo.frequency.value = 23; lfo.connect(lg);
+    const f = M.filtro('lowpass', 520, 3, temb);
+    const o = ac.createOscillator(), o2 = ac.createOscillator();
+    o.type = 'sawtooth'; o2.type = 'square'; o2.frequency.value = 46;
+    o.frequency.setValueAtTime(55, t); o.frequency.linearRampToValueAtTime(95, t + 0.4);
+    o.connect(f); o2.connect(f); [o, o2, lfo].forEach(x => x.start(t));
+    moto = {g, o, o2, lfo};
+  }
+  function motoTramo(seg) { if (!moto) return; const t = ac.currentTime; moto.o.frequency.cancelScheduledValues(t); moto.o.frequency.setTargetAtTime(105, t, 0.08); moto.o.frequency.setTargetAtTime(78, t + seg * 0.7, 0.1); }
+  function motoApaga() {
+    if (!moto) return;
+    const m = moto, t = ac.currentTime; moto = null;
+    m.o.frequency.cancelScheduledValues(t); m.o.frequency.setTargetAtTime(45, t, 0.15);
+    m.g.gain.cancelScheduledValues(t); m.g.gain.setTargetAtTime(0.0001, t, 0.15);
+    setTimeout(() => { try { m.o.stop(); m.o2.stop(); m.lfo.stop(); m.g.disconnect(); } catch (e) {} }, 1000);
+  }
+
+  ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, iniciar, true));
+  document.addEventListener('visibilitychange', () => {       // Si cambias de pestaña, el sonido se pausa
+    if (!ac) return;
+    if (document.hidden) ac.suspend(); else ac.resume();
+  });
+  return {iniciar, efecto, actualizarMusica, cambiarModo, etiqueta, agachar, motoArranca, motoTramo, motoApaga};
+})();
+
+// ---------- Conexión con el juego: cada acción y cada cambio suena ----------
+// Se "envuelven" funciones de la página: hacen lo mismo de siempre y además suenan.
+(function conectarSonidos() {
+  let pasoAlterno = 0, ultimoTurno = 0;
+  const S = Sonido;
+
+  const enviar = accion;
+  accion = async function (ruta, datos) {        // La misma acción de siempre, y después el sonido según lo que pasó
+    const antes = E;
+    const j = await enviar(ruta, datos);
+    if (j) { try { sonarAccion(ruta, datos, j, antes, E); } catch (e) { console.error(e); } }
+    return j;
+  };
+  function eventosNuevos(antes, ahora) {         // Mensajes del registro que aparecieron en este tick (el más nuevo va primero)
+    if (!antes.eventos || !antes.eventos.length) return ahora.eventos || [];
+    const i = ahora.eventos.indexOf(antes.eventos[0]);
+    return ahora.eventos.slice(0, i < 0 ? Math.min(3, ahora.eventos.length) : i);
+  }
+  function sonarAccion(ruta, datos, j, antes, ahora) {
+    const msg = j.mensaje || '';
+    if (ruta === '/api/mover') { if (j.ok) S.efecto('paso', 0, (pasoAlterno = 1 - pasoAlterno)); else S.efecto('choque'); }
+    else if (ruta === '/api/sentar') S.efecto(j.ok ? 'sentar' : 'error');
+    else if (ruta === '/api/usar') {
+      if (!j.ok) S.efecto('error');
+      else if (msg.startsWith('Sirves')) S.efecto('servir');
+      else if (msg.startsWith('Cobras')) S.efecto('caja');
+      else {
+        if (msg.startsWith('Recoges')) S.efecto('recoger');
+        if (msg.includes('La cocina prepara')) S.efecto('sarten', msg.startsWith('Recoges') ? 0.15 : 0);
+      }
+    }
+    else if (ruta === '/api/esperar') S.efecto('tic');
+    else if (ruta === '/api/mejora') S.efecto(j.ok ? 'compra' : 'error');
+    else if (ruta === '/api/ruta') S.efecto('gps');
+    else if (ruta === '/api/nueva') { S.efecto('empezar'); ultimoTurno = 0; }
+    if (!antes || !ahora || ahora.fase !== 'dia' || antes.fase !== 'dia') return;
+
+    // Lo que pasó en el salón durante ese tick
+    const llegaron = ahora.fila.filter(g => g.turno > ultimoTurno);
+    ahora.fila.forEach(g => { ultimoTurno = Math.max(ultimoTurno, g.turno); });
+    llegaron.forEach((g, i) => {
+      const d = 0.12 + i * 0.3;
+      S.efecto('puerta', d);
+      if (g.animo === 3) S.efecto('fieles', d + 0.25); else if (g.animo === 1) S.efecto('contentos', d + 0.25); else if (g.animo === 2) S.efecto('molestos', d + 0.25);
+    });
+    const perdio = ahora.hoy.perdidos > antes.hoy.perdidos;
+    if (perdio) S.efecto('enojo', 0.1);
+    const nuevos = eventosNuevos(antes, ahora);
+    if (nuevos.some(e => e.includes('terminó y dejó su cuenta'))) S.efecto(nuevos.some(e => e.includes('propina')) ? 'propina' : 'termino', 0.2);
+    if (ahora.cocina && ahora.cocina.lista && !(antes.cocina && antes.cocina.lista)) S.efecto('listo', 0.25);
+    if (!perdio && ahora.amenaza > antes.amenaza && ahora.numAtaques === antes.numAtaques) S.efecto('amenaza', 0.05);
+  }
+
+  const dibujarAntes = dibujar;                  // Al dibujar, la música sigue a la pantalla
+  dibujar = function () { dibujarAntes.apply(this, arguments); S.actualizarMusica(); };
+  const cartelAntes = cartel;                    // Avisos grandes sobre el mapa
+  cartel = function (id, titulo, sub, peligro) {
+    if (titulo === '¡Racha!') S.efecto('racha'); else S.efecto(peligro ? 'alarma' : 'aviso');
+    return cartelAntes.apply(this, arguments);
+  };
+  const cutinAntes = cutin;                      // Jonatan en grande: ataques y calles cerradas
+  cutin = function (titulo) {
+    S.agachar(2.2);
+    S.efecto(titulo === '¡CALLE CERRADA!' ? 'cierre' : 'ataque');
+    return cutinAntes.apply(this, arguments);
+  };
+  const escenaAntes = abrirEscena;               // Tarjetas grandes (inicio de jornada, cierre, pedido urgente...)
+  abrirEscena = function () { S.efecto('papel'); return escenaAntes.apply(this, arguments); };
+  const jornadaAntes = escenaJornada;
+  escenaJornada = function () { S.efecto('manana', 0.1); return jornadaAntes.apply(this, arguments); };
+  const anocheceAntes = cieloAnochece;
+  cieloAnochece = function () { S.efecto('atardecer'); return anocheceAntes.apply(this, arguments); };
+  const urgenteAntes = escenaUrgente;
+  escenaUrgente = function () { S.efecto('telefono'); return urgenteAntes.apply(this, arguments); };
+  const viajeAntes = animarViaje;                // La moto suena mientras recorre la ruta
+  animarViaje = async function () { S.motoArranca(); try { return await viajeAntes.apply(this, arguments); } finally { S.motoApaga(); } };
+  const tramoAntes = moverMoto;
+  moverMoto = function (el, p1, p2, dur) { S.motoTramo(dur / 1000); return tramoAntes.apply(this, arguments); };
+  const globoAntes = globo;                      // Entregas: timbre y monedas (o un pedido frío)
+  globo = function (p, texto) { S.efecto(String(texto).startsWith('¡Frío') ? 'frio' : 'entrega'); return globoAntes.apply(this, arguments); };
+  const brindisAntes = brindis;
+  brindis = function (texto) { if (String(texto).includes('Ruta perfecta')) { S.agachar(1.2); S.efecto('perfecta'); } return brindisAntes.apply(this, arguments); };
+  const clicAntes = clicNodo;                    // Trazar la ruta: cada esquina suena un poquito más agudo
+  clicNodo = function () {
+    if (ocupado || animandoViaje) return clicAntes.apply(this, arguments);
+    const l = traza.length, r = clicAntes.apply(this, arguments);
+    S.efecto(traza.length > l ? 'clicNodo' : traza.length < l ? 'quitar' : 'error', 0, traza.length);
+    return r;
+  };
+  const elegirAntes = elegirPedido;
+  elegirPedido = function () { if (!ocupado && !animandoViaje) S.efecto('elegir'); return elegirAntes.apply(this, arguments); };
+  const resenaAntes = animarResena;              // Final: cada estrella suena cuando aparece, luego el sello
+  animarResena = function () {
+    const n = (E && E.estrellas) || 1;
+    for (let i = 0; i < 5; i++) S.efecto(i < n ? 'estrella' : 'sinEstrella', 0.5 + i * 0.38, i);
+    S.efecto('sello', 0.5 + 5 * 0.38 + 0.25);
+    S.agachar(3.4);
+    return resenaAntes.apply(this, arguments);
+  };
+
+  // Botón de sonido del encabezado y tecla M
+  $('#bSonido').addEventListener('click', () => S.cambiarModo());
+  S.etiqueta();
+  document.addEventListener('keydown', ev => { if (ev.target.tagName !== 'INPUT' && (ev.key === 'm' || ev.key === 'M')) S.cambiarModo(); });
+  document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('.btn')) S.efecto('boton'); }, true);
+})();
 </script>
 </body>
 </html>

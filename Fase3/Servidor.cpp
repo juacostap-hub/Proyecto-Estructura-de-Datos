@@ -333,7 +333,8 @@ int ejecutarInterfazGrafica(bool abrirNavegador) {
 #else
         string cmd = "xdg-open " + url + " >/dev/null 2>&1 &";
 #endif
-        std::system(cmd.c_str());
+        int resultado = std::system(cmd.c_str());                  // Se guarda el resultado para que Linux/Colab no muestre un aviso
+        (void)resultado;                                           // (si el navegador no abre, se entra a mano a la dirección)
     }
 
     Conexion con[MAX_CONEXIONES];                                  // Conexiones abiertas con el navegador

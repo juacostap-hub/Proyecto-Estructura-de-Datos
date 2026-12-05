@@ -12,6 +12,8 @@
 //   MonticuloMax      → pedidos de la cocina (clave = -tiempo límite: sale primero el más urgente)
 //   Grafo + Dijkstra  → ciudad de la noche y rutas de los domicilios
 //   Cola y ColaPrioridad (fase 2) → fila de espera común y fila VIP
+//   ArbolAVL          → libreta de clientes (clave = apellido de la familia)
+//   ArbolSegmentos    → reloj del día: mesas servidas, dinero ganado y grupos perdidos por tick (racha y reporte)
 
 #include <string>
 #include "Restaurante.h"      // Reglas y clases de datos
@@ -21,6 +23,8 @@
 #include "Grafo.h"            // Grafo de la ciudad + Dijkstra
 #include "ColaComun.h"        // Cola normal de la fase 2
 #include "ColaVIP.h"          // Cola con prioridad de la fase 2
+#include "ArbolAVL.h"         // AGREGADO árboles: libreta de clientes
+#include "ArbolSegmentos.h"   // AGREGADO árboles: racha y reporte del día
 
 enum Fase { FASE_INICIO = 0, FASE_DIA, FASE_NOCHE, FASE_TIENDA, FASE_FINAL };   // En qué pantalla está el juego
 enum EstadoNoche { NOCHE_EN_BASE = 0, NOCHE_DESVIO };    // De noche: moto en el restaurante, o detenida por una calle cerrada
@@ -87,6 +91,12 @@ public:
     int puestoEnRanking() const { return puestoRanking; }
     ResumenJornada resumenHoy() const { return hoy; }
     int ataquesHechos() const { return numAtaques; }
+    bool libretaCorrecta() const { return libreta.verificar(); }       // AGREGADO árboles (para las pruebas)
+    int familiasEnLibreta() const { return libreta.tamano(); }
+    int alturaLibreta() const { return libreta.alturaTotal(); }
+    int familiasFieles() const;                           // Familias con 3 visitas buenas o más
+    int rachasTotales() const;                            // Rachas de todas las jornadas jugadas
+    int diasJugados() const { return historial.tamano(); }
 
 private:
     // ---------- Pasos internos ----------
@@ -117,6 +127,12 @@ private:
     void anotar(const std::string& evento);               // Agrega un mensaje al registro de eventos
     void finalizar(bool completo);                        // Termina la partida: calcula si ganó y guarda el ranking
     void seFueDeLaFila(const Cliente& c);                 // Castigo y mensaje cuando un grupo se cansa de esperar
+    int pacienciaExtra(int animo) const;                  // AGREGADO árboles: +5, −5 o 0 ticks según cómo llegó la familia
+    void visitaBuena(const std::string& familia, int cuenta);    // AGREGADO árboles: la libreta anota que comió
+    void visitaMala(const std::string& familia);          // AGREGADO árboles: la libreta anota que se fue sin comer
+    void grupoPerdido(int animo);                         // AGREGADO árboles: lo anota en el reloj del día (y castiga más si ya venía molesto)
+    void revisarRacha();                                  // AGREGADO árboles: ¿3 mesas servidas en 30 ticks sin perder a nadie? → −10 amenaza
+    void armarReporteDia();                               // AGREGADO árboles: mejor y peor tramo del día, y la gráfica
     int buscarMesa(int idMesa) const;                     // Posición de la mesa en el arreglo (-1 si no existe)
     int mesaDeCliente(int idCliente) const;               // Posición de la mesa donde está sentado ese grupo (-1 si se fue)
     int mesaVecina() const;                               // Posición de una mesa vecina al jugador (-1 si no hay)
@@ -155,6 +171,12 @@ private:
     ArregloDinamico<Cuenta> cuentas;  // Cuentas pendientes de cobro
     ArregloDinamico<Venta> ventas;    // Registro de ventas de toda la partida
     ResumenJornada hoy;               // Cómo va la jornada actual
+    ArbolAVL libreta;                 // AGREGADO árboles: libreta de clientes (dura toda la partida)
+    ArbolSegmentos servidasDia;       // AGREGADO árboles: mesas servidas en cada tick del día
+    ArbolSegmentos ganadoDia;         // AGREGADO árboles: dinero de las cuentas que dejaron las mesas en cada tick
+    ArbolSegmentos perdidosDia;       // AGREGADO árboles: grupos perdidos en cada tick del día
+    int ultimaRacha;                  // AGREGADO árboles: tick de la última racha (una cada 30 ticks como máximo)
+    std::string ultimaLlegada;        // AGREGADO árboles: familia que llegó de último (la página la resalta en la libreta)
 
     // ---------- Noche ----------
     Grafo ciudad;                     // Ciudad (grafo fijo) con costos que cambian cada jornada

@@ -9,6 +9,10 @@ const int SIN_TARJETA         = 0;    // Prioridad 0: Sin tarjeta de fidelizaci�
 const int CLIENTE_FRECUENTE   = 1;    // Prioridad 1: Cliente frecuente del restaurante
 const int AMIGO_HOST          = 2;    // Prioridad 2: Amigo del gerente del restaurante
 const int PRESTIGIO           = 3;    // Prioridad 3: Celebridad, políticos, influencers, prensa
+const int ANIMO_NUEVO         = 0;    // AGREGADO árboles: familia que viene por primera vez (o que nunca terminó una visita)
+const int ANIMO_CONTENTO      = 1;    // AGREGADO árboles: la última vez comió → más paciencia y propina
+const int ANIMO_MOLESTO       = 2;    // AGREGADO árboles: la última vez se fue sin comer → menos paciencia
+const int ANIMO_FIEL          = 3;    // AGREGADO árboles: 3 visitas buenas → vuelve como cliente frecuente
 const int VIP_POR_COMUN       = 2;    // Cantidad de clientes VIP que se atienden seguidos antes de llamar a un cliente de la fila común (2 VIP por 1 comun)
                                       // "const" significa que el valor no cambia mientras corre el programa (constante)
 
@@ -22,6 +26,8 @@ class Cliente{    // Un cliente que llega al restaurante y espera una mesa
       tarjeta = SIN_TARJETA;          // Sin tarjeta
       turno = 0;                      // Sin turno asignado
       llegada = 0;                    // AGREGADO fase 3: tick en que llegó a la fila
+      familia = "";                   // AGREGADO árboles: apellido (clave de la libreta)
+      animo = ANIMO_NUEVO;            // AGREGADO árboles: cómo llega según la libreta
     };
 
     Cliente(std::string _nombre, int _personas, int _tarjeta, int _turno){      // Constructor con datos: crea un cliente completo.
@@ -30,6 +36,8 @@ class Cliente{    // Un cliente que llega al restaurante y espera una mesa
       tarjeta = _tarjeta;                                                       // Copia el nivel de la tarjeta
       turno = _turno;                                                           // Copia el turno de llegada
       llegada = 0;                                                              // AGREGADO fase 3: el juego lo llena al llegar
+      familia = "";                                                             // AGREGADO árboles: el juego lo llena al llegar
+      animo = ANIMO_NUEVO;                                                      // AGREGADO árboles: el juego lo llena al llegar
     };
 
     int prioridad(){        // La prioridad del cliente es el nivel de su tarjeta
@@ -57,6 +65,8 @@ class Cliente{    // Un cliente que llega al restaurante y espera una mesa
     int tarjeta;                      // Tipo de tarjeta de fidelización
     int turno;                        // Orden de llegada al restaurante
     int llegada;                      // AGREGADO fase 3: tick del día en que llegó a la fila (para su paciencia)
+    std::string familia;              // AGREGADO árboles: apellido de la familia ("Gómez")
+    int animo;                        // AGREGADO árboles: ANIMO_NUEVO, ANIMO_CONTENTO, ANIMO_MOLESTO o ANIMO_FIEL
 };
 
 

@@ -1,4 +1,123 @@
-# Cambios de esta versión (mejoras visuales y de jugabilidad)
+# Cambios de esta versión: música y efectos de sonido
+
+Solo cambió `Pagina.h` (la página). **No cambia ninguna regla ni ningún número del juego**: `Juego.cpp` y los demás archivos de C++ son los mismos, y `proyecto prueba` da los mismos resultados. Se compila igual:
+
+    g++ -std=c++17 -o proyecto *.cpp -lws2_32
+
+## Cómo funciona
+
+- No hay archivos de audio. Cada nota y cada efecto se fabrica en el momento con el sintetizador que trae el navegador (Web Audio): osciladores (ondas seno, triángulo, cuadrada y sierra), ruido, filtros y envolventes. Por eso funciona sin internet y la página casi no creció.
+- Toda la música es original, compuesta para el juego.
+- El sonido empieza con el primer clic o la primera tecla (los navegadores no dejan sonar antes).
+- Botón **♪ Sonido** en el encabezado, o tecla `M`: todo → solo efectos → silencio. El navegador lo recuerda para la próxima vez.
+- Si cambias de pestaña, el sonido se pausa.
+- La lógica sigue en C++: la página solo mira qué cambió en el estado que manda `Juego.cpp` (por ejemplo, si subieron los grupos perdidos) y toca el sonido que corresponde.
+
+## La música (cambia con la pantalla)
+
+| Pantalla | Tema | Estilo |
+|---|---|---|
+| Inicio | «¡Llegó el crítico!» | Ragtime de caricatura con trompeta, 132 pulsos por minuto |
+| Día | «Café en hora pico» | Bossa jazz con vibráfono, contrabajo y escobillas. Al atardecer (quedan 30 ticks) se acelera y entran maracas; en los últimos 5 ticks se acelera otra vez |
+| Noche | «Ruta nocturna» | Synthwave: arpegio, bajo que pulsa y melodía. En un desvío (calle cerrada) suena más intensa |
+| Tienda | «Caja registradora» | Balada tranquila de piano eléctrico |
+| Final | «Cinco estrellas» o «Mañana será otro día» | Fanfarria si ganan; lenta si pierden |
+
+## Los efectos
+
+| Cuándo | Qué suena |
+|---|---|
+| Caminar / chocar con una pared | Pasos (dos tonos que se alternan) / golpe sordo |
+| Esperar (espacio) | Tic-tac |
+| Sentar un grupo | Tres notas de vibráfono |
+| Llega un grupo | Campanita de la puerta, más una melodía según la libreta: alegre (contentos), brillante (fieles) o un gruñido (molestos) |
+| Cocina empieza / plato listo | Sartén chispeando / campana de cocina |
+| Recoger, servir, cobrar | Platos, campanita y ¡ka-ching! con monedas |
+| Una mesa termina | Dos notas (con monedas si dejó propina) |
+| Un grupo se va sin comer | Nota que cae con golpe |
+| Sube la amenaza de Jonatan | Timbal |
+| Racha | Arpegio que sube |
+| Avisos de cierre | Campanas (más urgentes en los últimos ticks) |
+| Ataque de Jonatan | Golpe de orquesta y metales; la música baja un momento |
+| Noche: trazar la ruta | Una nota por esquina, cada vez más aguda |
+| Noche: viaje | Motor de la moto que acelera en cada calle |
+| Entrega / pedido frío | Timbre y monedas / tres notas tristes |
+| Calle cerrada / ruta perfecta | Frenazo y pito / fanfarria corta |
+| Pedido urgente | Teléfono |
+| Final | Una campana por cada estrella, golpe del sello y la música del final |
+
+## Qué archivos cambiaron
+
+| Archivo | Qué cambió |
+|---|---|
+| `Pagina.h` | Parte 10 del JavaScript (sonido), botón **♪ Sonido**, tecla `M` en las teclas de abajo y en la ayuda |
+| `Servidor.cpp` | Solo una línea: guarda el resultado de abrir el navegador, para que Linux y Colab no muestren un aviso al compilar |
+| `OrderStack_Colab.ipynb` (nuevo) | Cuaderno para descargar, compilar y jugar en Google Colab |
+| `README.md` | Tecla `M` y enlace al cuaderno de Colab |
+
+Para el documento de reglas no hay cambios. Si quieren mencionarlo, este texto sirve: *«El juego tiene música y efectos de sonido originales, hechos con el sintetizador del navegador. Con el botón Sonido o la tecla M se elige entre todo, solo efectos o silencio.»*
+
+---
+
+# Versión anterior: árboles (libreta y racha) y Jonatan con camisa
+
+Se compila y se ejecuta igual que antes (los dos árboles nuevos son archivos `.h`, entran solos):
+
+    g++ -std=c++17 -o proyecto *.cpp -lws2_32
+    proyecto prueba
+
+## Qué archivos cambiaron
+
+| Archivo | Qué cambió |
+|---|---|
+| `ArbolAVL.h` (nuevo) | Árbol AVL hecho a mano: insertar con las 4 rotaciones, buscar, recorrido en orden y una revisión para las pruebas |
+| `ArbolSegmentos.h` (nuevo) | Árbol de segmentos hecho a mano (en un arreglo, como el montículo): sumar en una hoja, suma de un tramo y máximo de un tramo |
+| `Juego.h`, `Juego.cpp` | Libreta de clientes, racha, reporte del día y datos nuevos para la página |
+| `Restaurante.h` | Números nuevos (libreta y racha) y datos nuevos de cada jornada (rachas, mejor y peor tramo, gráfica) |
+| `Cliente.h` | Cada grupo guarda su apellido y cómo llega (nuevo, contento, molesto o fiel) |
+| `Pagina.h` | Botón **Libreta** (tecla `L`) con el árbol dibujado, etiquetas en la fila, casilla **Racha**, cartel de racha, tarjeta **Tu día en tramos** en la tienda, filas nuevas en **Datos** y en la ayuda |
+| `Sprites.h` | Jonatan nuevo: la misma caricatura con camisa negra, sin fondo |
+| `Prueba.cpp` | Pruebas de los dos árboles y estadísticas de la libreta y la racha en las 600 partidas |
+
+Sigue sin usarse `vector`, `stack` ni `queue`, sin hilos y sin tildes en nombres de variables o funciones. Los archivos nuevos compilan en C++11.
+
+## 1. Libreta de clientes (árbol AVL)
+
+El restaurante recuerda a cada familia. Ahora hay 30 familias en el barrio (antes 12 nombres fijos por turno) y cada grupo que llega es una de ellas, al azar, así que las familias vuelven.
+
+- Cuando llega un grupo, el juego busca su apellido en el AVL (O(log n)). Si es la primera vez, lo inserta; si el árbol queda desbalanceado, se arregla con una rotación (O(1)).
+- **Vuelven contentos** (la última vez comieron): 3 ticks más de paciencia en la fila y en la mesa, y dejan 10 % de propina.
+- **Vuelven molestos** (la última vez se fueron sin comer): 5 ticks menos de paciencia. Si se vuelven a ir, Jonatan suma 5 de amenaza extra.
+- **Clientes fieles:** con 3 visitas buenas (y la última buena), llegan con tarjeta de Cliente frecuente: entran a la fila VIP.
+- La libreta se ve con el botón **Libreta** o la tecla `L`: el árbol dibujado (cada nodo con su apellido, visitas y altura), cuántas familias hay, la altura, las rotaciones, la última rotación y el recorrido en orden (sale alfabético).
+
+**Por qué AVL y no un ABB normal:** si las familias llegan en orden alfabético, un ABB normal queda como una lista (altura n). El AVL se mantiene en altura ~1,44·log2(n). En las pruebas se insertan 1000 apellidos en orden y la altura queda en 10.
+
+## 2. Racha y reporte del día (árbol de segmentos)
+
+Cada día hay tres árboles de segmentos de 150 hojas (una por tick): mesas servidas, dinero que dejaron las mesas y grupos perdidos.
+
+- **Racha:** en cada tick se consultan los últimos 30 ticks (dos consultas de rango, O(log n) cada una). Si serviste 3 mesas o más y no se fue nadie, sale el cartel **¡Racha!** y Jonatan se calma: −10 de amenaza. Máximo una racha cada 30 ticks. La casilla **Racha** del día muestra cómo vas.
+- **Tu día en tramos** (en la tienda): gráfica del dinero de 10 en 10 ticks, tu mejor tramo de 20 ticks (verde) y el peor (rojo, donde más grupos se fueron). Cada barra y cada tramo es una consulta al árbol.
+- **Jonatan lo usa:** si en algún tramo se fueron 2 grupos o más, en la tienda te dice entre qué ticks fue.
+
+## 3. Jonatan con camisa
+
+Se cambió la imagen de Jonatan por la nueva (camisa negra). Se le quitó el fondo blanco y se hicieron las dos versiones de siempre: cuerpo (inicio, ataques y reseña final) y retrato (esquina con sus frases).
+
+## Balance (proyecto prueba, 200 partidas por jugador)
+
+| Jugador | Antes | Ahora |
+|---|---|---|
+| Experto | gana 100 % | gana 100 % |
+| Bueno | gana 97 % | gana 99 % |
+| Regular | gana 75 %, reputación promedio 53 | gana 86 %, reputación promedio 60 |
+
+El juego quedó un poco más amable con quien atiende bien: la libreta premia el buen servicio y la racha calma a Jonatan. Se probaron varias versiones y se descartaron las más fáciles (por ejemplo, +5 ticks de paciencia y +1 de reputación por racha dejaban al jugador Regular en 94 %). Con estos números, por partida hay unas 24 familias en la libreta (altura 5), unas 6 se vuelven fieles y salen unas 2 rachas por día.
+
+---
+
+# Cambios de la versión anterior (mejoras visuales y de jugabilidad)
 
 Se compila y se ejecuta igual que antes:
 

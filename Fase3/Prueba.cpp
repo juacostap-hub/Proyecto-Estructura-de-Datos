@@ -2,6 +2,7 @@
 // 1. Revisa las estructuras de datos con casos conocidos (assert detiene el programa si algo falla).
 // 2. Revisa la noche nueva: rutas válidas e inválidas, calles cerradas que nunca aíslan una casa,
 //    y que la misma semilla con las mismas acciones dé siempre el mismo resultado.
+// 2b. AGREGADO árboles: revisa el árbol AVL (libreta) y el árbol de segmentos (racha y reporte del día).
 // 3. Un jugador automático juega cientos de partidas completas con el código real del juego
 //    y muestra cuántas gana según su habilidad. Sirve para confirmar el balance del documento de reglas.
 
@@ -63,6 +64,56 @@ static void probarEstructuras() {
     g.abrirTodas();                               // Las casas 1, 3 y 5 tienen una sola calle: nunca se pueden cerrar
     assert(!g.sePuedeCerrar(g.calleEntre(5, 1)) && !g.sePuedeCerrar(g.calleEntre(7, 2)) && !g.sePuedeCerrar(g.calleEntre(9, 3)));
     cout << "  Estructuras: OK (arreglo dinámico, montículo, matriz dispersa, Dijkstra con calles cerradas)\n";
+}
+
+static string claveDePrueba(const string& letra, int numero, int cifras) {   // "F0007": letra + número con ceros a la izquierda
+    string n = to_string(numero);
+    while ((int)n.size() < cifras) n = "0" + n;
+    return letra + n;
+}
+
+static void probarArboles() {                     // AGREGADO árboles
+    // AVL: 1000 apellidos en orden alfabético (el peor caso de un ABB normal: quedaría como una lista de altura 1000)
+    ArbolAVL avl;
+    for (int i = 0; i < 1000; i++) {
+        avl.insertar(FichaCliente(claveDePrueba("F", i, 4)));
+        assert(avl.verificar());                  // Siempre ordenado, con alturas bien y factor entre -1 y 1
+    }
+    assert(avl.tamano() == 1000 && avl.alturaTotal() <= 15);     // 1,44 · log2(1000) ≈ 14,4
+    assert(avl.rotaciones() > 0);
+    for (int i = 0; i < 1000; i += 37)            // Buscar: encuentra los que están y no inventa los que no
+        assert(avl.buscar(claveDePrueba("F", i, 4)) != NULL);
+    assert(avl.buscar("Nadie") == NULL);
+    avl.insertar(FichaCliente("F0007"));          // Repetido: no se duplica
+    assert(avl.tamano() == 1000);
+    ArbolAVL avl2;                                // Al azar, con repetidos: el recorrido en orden sale alfabético
+    for (int i = 0; i < 500; i++) avl2.insertar(FichaCliente(claveDePrueba("X", rand() % 3000, 5)));
+    ArregloDinamico<FichaCliente> orden;
+    avl2.enOrden(orden);
+    assert(orden.tamano() == avl2.tamano() && avl2.verificar());
+    for (int i = 1; i < orden.tamano(); i++) assert(orden[i - 1].apellido < orden[i].apellido);
+    ArregloDinamico<NodoDibujo> forma;
+    avl2.forma(forma);
+    assert(forma.tamano() == avl2.tamano());
+
+    // Árbol de segmentos: 20.000 cambios y consultas al azar comparados con sumar tick por tick
+    ArbolSegmentos seg;
+    seg.construir(TICKS_DIA);
+    int valor[TICKS_DIA + 1];
+    for (int i = 0; i <= TICKS_DIA; i++) valor[i] = 0;
+    for (int k = 0; k < 20000; k++) {
+        int pos = 1 + rand() % TICKS_DIA, cuanto = rand() % 5;
+        seg.sumarEn(pos, cuanto);
+        valor[pos] += cuanto;
+        int a = 1 + rand() % TICKS_DIA, b = 1 + rand() % TICKS_DIA;
+        if (a > b) { int t = a; a = b; b = t; }
+        int suma = 0, maximo = 0;
+        for (int i = a; i <= b; i++) { suma += valor[i]; if (valor[i] > maximo) maximo = valor[i]; }
+        assert(seg.consultarSuma(a, b) == suma && seg.consultarMaximo(a, b) == maximo);
+    }
+    assert(seg.consultarSuma(5, 4) == 0 && seg.nodosUsados() == 2 * TICKS_DIA - 1);
+    cout << "  Arboles: OK (AVL con 1000 apellidos en orden: altura " << avl.alturaTotal()
+         << ", " << avl.rotaciones() << " rotaciones; arbol de segmentos igual a sumar tick por tick)\n";
 }
 
 // ---------- Jugador automático ----------
@@ -278,6 +329,7 @@ static void probarNoche() {
 int ejecutarPruebas() {
     cout << "\n  PRUEBAS DE RESTAURANT RUSH\n";
     probarEstructuras();
+    probarArboles();
     probarNoche();
     const int PARTIDAS = 200;
     const Habilidad jugadores[3] = {
@@ -289,7 +341,7 @@ int ejecutarPruebas() {
     for (int h = 0; h < 3; h++) {
         int ganadas = 0, completas = 0;
         int estrellas[6] = {0, 0, 0, 0, 0, 0};
-        long dineroTotal = 0, repTotal = 0;
+        long dineroTotal = 0, repTotal = 0, familias = 0, alturas = 0, fieles = 0, rachas = 0, dias = 0;
         DatosNoche dn = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         for (int p = 0; p < PARTIDAS; p++) {
             Juego j(false);                       // Juego nuevo que no lee ni escribe ranking.txt
@@ -299,6 +351,12 @@ int ejecutarPruebas() {
             estrellas[j.estrellas()]++;
             dineroTotal += j.dineroActual();
             repTotal += j.reputacionActual();
+            assert(j.libretaCorrecta());          // AGREGADO árboles: el AVL sigue bien después de una partida completa
+            familias += j.familiasEnLibreta();
+            alturas += j.alturaLibreta();
+            fieles += j.familiasFieles();
+            rachas += j.rachasTotales();
+            dias += j.diasJugados();
         }
         desviosTotal += dn.desvios;
         urgentesTotal += dn.urgentesOfrecidos;
@@ -310,6 +368,8 @@ int ejecutarPruebas() {
              << (dn.viajes ? 100 * dn.perfectas / dn.viajes : 0) << "% rutas perfectas, "
              << dn.cierres << " calles cerradas en " << dn.noches << " noches, "
              << dn.urgentesAceptados << " urgentes aceptados de " << dn.urgentesOfrecidos << "\n";
+        cout << "      Libreta (AVL): " << familias / PARTIDAS << " familias por partida, altura " << alturas / PARTIDAS
+             << ", " << fieles / PARTIDAS << " fieles. Rachas: " << (dias ? rachas * 10 / dias : 0) / 10.0 << " por dia\n";
     }
     assert(desviosTotal > 0 && urgentesTotal > 0);    // Las partidas sí pasan por desvíos y pedidos urgentes
     cout << "  Todas las pruebas pasaron.\n\n";

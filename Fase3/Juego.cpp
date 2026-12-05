@@ -52,8 +52,12 @@ static const char* FRASES_RUTA[3] = {"Hmm. Ni yo conozco tan bien estas calles."
 static const char* FRASES_FINAL[5] = {"Cierren la cocina. Aquí no vuelvo.", "Cierren la cocina. Aunque el café... no estaba mal.",
                                       "Tres estrellas... y estoy siendo generoso.", "Cuatro estrellas. Casi me convencen.",
                                       "Cinco estrellas. No se lo digan a nadie."};
-static const char* APELLIDOS[12] = {"Rojas", "Gómez", "Pérez", "Díaz", "Torres", "Ruiz",          // Para nombrar a los grupos
-                                    "Vargas", "Castro", "Ortiz", "Molina", "Suárez", "Ríos"};
+static const char* APELLIDOS[NUM_APELLIDOS] = {"Rojas", "Gómez", "Pérez", "Díaz", "Torres", "Ruiz",        // Las familias del barrio
+                                    "Vargas", "Castro", "Ortiz", "Molina", "Suárez", "Ríos",                     // (AGREGADO árboles: de 12 a 30;
+                                    "Herrera", "Medina", "Jiménez", "Moreno", "Romero", "Navarro",               //  cada grupo es una al azar y
+                                    "Cárdenas", "Salazar", "Mejía", "Quintero", "Rincón", "Cortés",              //  la libreta AVL las recuerda)
+                                    "Peña", "Aguilar", "Mendoza", "Guerrero", "Zapata", "Arango"};
+static const char* FRASES_RACHA[3] = {"Hmm. Rápidos. Lo anoto... con lápiz.", "Tres mesas sin un solo error. Sospechoso.", "Bueno, bueno. Hoy sí cocinan."};
 
 
 // ============================================================
@@ -112,6 +116,8 @@ Juego::Juego(bool usarArchivoRanking) : mapa(FILAS_MAPA, COLUMNAS_MAPA) {      /
     estrellasFinal = 0;
     puestoRanking = 0;
     numAtaques = 0;
+    ultimaRacha = -RACHA_VENTANA;                 // AGREGADO árboles
+    ultimaLlegada = "";
     comproEstaJornada = false;
     for (int i = 0; i < NUM_MEJORAS; i++) mejoras[i] = false;   // Ninguna mejora comprada
     fraseJonatan = "Dicen que aquí se come bien. Eso lo decido yo.";
@@ -146,6 +152,8 @@ Resultado Juego::nuevaPartida(const string& nombre, unsigned semilla) {
     ventas.limpiar();
     historial.limpiar();
     eventos.limpiar();
+    libreta.vaciar();                             // AGREGADO árboles: la libreta empieza en blanco en cada partida
+    ultimaLlegada = "";
     mesas.limpiar();
     for (int i = 0; i < NUM_MESAS; i++) {         // Crea las 6 mesas del mapa
         mesas.agregar(Mesa(MESAS_INICIALES[i][0], MESAS_INICIALES[i][1], MESAS_INICIALES[i][2], MESAS_INICIALES[i][3]));
@@ -206,6 +214,10 @@ void Juego::iniciarDia() {
     cuentas.limpiar();
     domicilios.limpiar();
     largoUltimaRuta = 0;
+    servidasDia.construir(TICKS_DIA);             // AGREGADO árboles: el reloj del día empieza en cero (una hoja por tick)
+    ganadoDia.construir(TICKS_DIA);
+    perdidosDia.construir(TICKS_DIA);
+    ultimaRacha = -RACHA_VENTANA;                 // Todavía no ha habido racha
     hoy = ResumenJornada();                       // Estadísticas de la jornada en cero
     hoy.jornada = jornada;
     hoy.repInicio = reputacion;
@@ -244,6 +256,7 @@ void Juego::avanzarTick() {                       // TODO lo que pasa en un tick
         int pos = mesaDeCliente(meseroCliente);
         if (pos != -1) {                          // El grupo todavía está
             mesas[pos].comiendoHasta = tick + TICKS_COMIENDO;
+            servidasDia.sumarEn(tick, 1);         // AGREGADO árboles: una mesa servida en este tick
             anotar("El mesero sirvió la mesa " + to_string(mesas[pos].id) + ".");
         }
         meseroCliente = -1;                       // Ya entregó (vuelve caminando hasta meseroLibreEn)
@@ -256,9 +269,17 @@ void Juego::avanzarTick() {                       // TODO lo que pasa en un tick
         if (!m.ocupada) continue;
         if (m.comiendoHasta >= 0) {               // Está comiendo
             if (tick >= m.comiendoHasta) {        // Terminó: deja su cuenta y libera la mesa
+                string propina = "";
+                if (m.animo == ANIMO_CONTENTO || m.animo == ANIMO_FIEL) {        // AGREGADO árboles: volvieron contentos → propina
+                    int extra = m.cuenta * PROPINA_CONTENTOS / 100;
+                    m.cuenta += extra;
+                    propina = " (con " + pesos(extra) + " de propina)";
+                }
                 cuentas.agregar(Cuenta(m.id, m.cuenta));
+                ganadoDia.sumarEn(tick, m.cuenta);    // AGREGADO árboles: dinero ganado en este tick (para el reporte del día)
                 hoy.atendidos++;
-                anotar("La mesa " + to_string(m.id) + " terminó y dejó su cuenta de " + pesos(m.cuenta) + ".");
+                visitaBuena(m.familia, m.cuenta); // AGREGADO árboles: la libreta anota que comieron
+                anotar("La mesa " + to_string(m.id) + " terminó y dejó su cuenta de " + pesos(m.cuenta) + propina + ".");
                 int premio = (m.tarjeta == PRESTIGIO) ? 2 : 1;      // Prestigio da +2
                 m.liberar();
                 cambiarReputacion(premio);
@@ -269,16 +290,22 @@ void Juego::avanzarTick() {                       // TODO lo que pasa en un tick
             if (cocinaCliente == m.idCliente) cocinaCliente = -1;   // Su plato en la cocina se bota
             if (manoCliente == m.idCliente) { manoCliente = -1; manoMesa = -1; anotar("El plato que llevabas ya no tiene dueño."); }
             if (meseroCliente == m.idCliente) { meseroCliente = -1; meseroMesa = -1; }
+            visitaMala(m.familia);                // AGREGADO árboles: la libreta anota que se fueron sin comer
+            int animo = m.animo;
             m.liberar();                          // Su pedido queda en el montículo y se descarta al salir
             decirJonatan(FRASES_MESA[azar(0, 2)]);
             cambiarReputacion(-CASTIGO_MESA);
             if (faseActual != FASE_DIA) return;
             subirAmenaza(AMENAZA_MESA);
+            grupoPerdido(animo);                  // AGREGADO árboles: reloj del día (y más amenaza si ya venían molestos)
         } else if (!m.avisoMitad && !m.cocinando && tick >= (m.tickSentado + m.tickLimite) / 2) {
             m.avisoMitad = true;                  // A la mitad de su paciencia y su pedido ni ha empezado
             subirAmenaza(AMENAZA_MITAD);
         }
     }
+
+    // 4b. AGREGADO árboles: ¿racha? (consulta el árbol de segmentos de los últimos 30 ticks)
+    revisarRacha();
 
     // 5. El mesero (mejora) recoge un plato listo si está libre
     if (mejoras[MEJORA_MESERO] && meseroCliente == -1 && tick >= meseroLibreEn && cocinaCliente != -1 && tick >= cocinaListaEn) {
@@ -313,21 +340,37 @@ void Juego::llegaGrupo() {
     }
     const int TAMANOS[8] = {1, 2, 2, 2, 3, 3, 4, 4};                     // Grupos de 1 a 4 (más seguido de 2)
     int personas = TAMANOS[azar(0, 7)];
-    string nombre = string("Los ") + APELLIDOS[siguienteTurno % 12];
+    string familia = APELLIDOS[azar(0, NUM_APELLIDOS - 1)];              // AGREGADO árboles: una familia del barrio, al azar
+    string nombre = string("Los ") + familia;
+
+    // AGREGADO árboles: la libreta (AVL) busca a la familia en O(log n); si es nueva, la inserta (con rotaciones si hace falta)
+    FichaCliente* ficha = libreta.insertar(FichaCliente(familia));
+    int animo = ANIMO_NUEVO;
+    if (ficha->ultima == VISITA_BUENA && ficha->buenas >= VISITAS_FIEL) animo = ANIMO_FIEL;
+    else if (ficha->ultima == VISITA_BUENA) animo = ANIMO_CONTENTO;
+    else if (ficha->ultima == VISITA_MALA) animo = ANIMO_MOLESTO;
+    if (animo == ANIMO_FIEL && tarjeta == SIN_TARJETA) tarjeta = CLIENTE_FRECUENTE;   // Los fieles llegan con tarjeta
+    ficha->visitas++;
+    ultimaLlegada = familia;
+
     Cliente c(nombre, personas, tarjeta, siguienteTurno);
     siguienteTurno++;
     c.llegada = tick;                             // Desde ya corre su paciencia en la fila
+    c.familia = familia;
+    c.animo = animo;
     if (tarjeta == SIN_TARJETA) filaComun.encolar(c);                    // Común → cola normal
     else filaVIP.encolar(c);                                             // VIP → cola con prioridad
-    anotar("Llegó " + nombre + " (" + to_string(personas) + ", " + NOMBRE_TIPO[tarjeta] + ").");
+    const char* COMO[4] = {"", " Vuelven contentos.", " Vuelven molestos.", " ¡Clientes fieles!"};
+    anotar("Llegó " + nombre + " (" + to_string(personas) + ", " + NOMBRE_TIPO[tarjeta] + ")." + COMO[animo]);
 }
 
 void Juego::seFueDeLaFila(const Cliente& c) {
     anotar(c.nombre + " se cansó de esperar en la fila y se fue.");
     decirJonatan(FRASES_FILA[azar(0, 2)]);
     hoy.perdidos++;
+    visitaMala(c.familia);                        // AGREGADO árboles: la libreta lo anota
     cambiarReputacion(-CASTIGO_FILA);
-    if (faseActual == FASE_DIA) subirAmenaza(AMENAZA_FILA);
+    if (faseActual == FASE_DIA) { subirAmenaza(AMENAZA_FILA); grupoPerdido(c.animo); }
 }
 
 void Juego::revisarFila() {
@@ -336,13 +379,13 @@ void Juego::revisarFila() {
     Cliente c;
     Cola tempComun;
     while (filaComun.desencolar(c)) {
-        if (tick >= c.llegada + PACIENCIA_FILA) seFueDeLaFila(c);
+        if (tick >= c.llegada + PACIENCIA_FILA + pacienciaExtra(c.animo)) seFueDeLaFila(c);
         else tempComun.encolar(c);
     }
     while (tempComun.desencolar(c)) filaComun.encolar(c);              // Vuelven en el mismo orden
     ColaPrioridad tempVIP;
     while (filaVIP.desencolar(c)) {
-        if (tick >= c.llegada + PACIENCIA_FILA) seFueDeLaFila(c);
+        if (tick >= c.llegada + PACIENCIA_FILA + pacienciaExtra(c.animo)) seFueDeLaFila(c);
         else tempVIP.encolar(c);
     }
     while (tempVIP.desencolar(c)) filaVIP.encolar(c);                  // Cada nivel conserva su orden de llegada
@@ -373,7 +416,8 @@ Resultado Juego::sentar(int idMesa) {
     const Jornada& J = JORNADAS[jornada - 1];
     Mesa& m = mesas[pos];
     int plato = azar(0, menu.tamano() - 1);       // El grupo pide un producto del menú (combo para todos)
-    int paciencia = (J.paciencia + (mejoras[MEJORA_AMBIENTE] ? AMBIENTE_EXTRA : 0)) * PACIENCIA_TIPO[sale.tarjeta] / 100;
+    int paciencia = (J.paciencia + (mejoras[MEJORA_AMBIENTE] ? AMBIENTE_EXTRA : 0)) * PACIENCIA_TIPO[sale.tarjeta] / 100
+                    + pacienciaExtra(sale.animo);                       // AGREGADO árboles: +5 / −5 según la libreta
     m.ocupada = true;
     m.idCliente = sale.turno;
     m.personas = sale.personas;
@@ -385,6 +429,8 @@ Resultado Juego::sentar(int idMesa) {
     m.cuenta = menu[plato].precio * sale.personas * PAGO_TIPO[sale.tarjeta] / 100;
     m.cocinando = false;
     m.avisoMitad = false;
+    m.familia = sale.familia;                     // AGREGADO árboles
+    m.animo = sale.animo;
     pedidos.insertar(ElementoMonticulo(sale.turno, -m.tickLimite));    // Clave negativa: el que se va primero queda en la raíz
     string msg = sale.nombre + " se sientan en la mesa " + to_string(idMesa) + " y piden " + menu[plato].nombre + ".";
     anotar(msg);
@@ -421,6 +467,7 @@ Resultado Juego::interactuar() {                  // Tecla E
         int pos = mesaDeCliente(manoCliente);
         if (pos != -1 && vecinoDe(mesas[pos].fila, mesas[pos].col)) {
             mesas[pos].comiendoHasta = tick + TICKS_COMIENDO;
+            servidasDia.sumarEn(tick + 1, 1);     // AGREGADO árboles: se sirve en el tick que gasta esta acción
             string msg = "Sirves la mesa " + to_string(mesas[pos].id) + ". ¡A comer!";
             manoCliente = -1;
             manoMesa = -1;
@@ -518,6 +565,8 @@ void Juego::terminarDia() {
         if (m.comiendoHasta >= 0) sinCobrar += m.cuenta;           // Estaban comiendo: se van sin pasar por la caja
         else {                                    // No alcanzaron a comer
             hoy.perdidos++;
+            visitaMala(m.familia);                // AGREGADO árboles
+            perdidosDia.sumarEn(tick < 1 ? 1 : (tick > TICKS_DIA ? TICKS_DIA : tick), 1);
             cambiarReputacion(-CASTIGO_MESA);
         }
         m.liberar();
@@ -529,6 +578,7 @@ void Juego::terminarDia() {
     Cliente c;
     while (filaComun.desencolar(c)) {}            // La fila se va a casa (ya era tarde)
     while (filaVIP.desencolar(c)) {}
+    armarReporteDia();                            // AGREGADO árboles: mejor y peor tramo del día
     if (faseActual == FASE_FINAL) return;         // Perdió por reputación
 
     // ---------- Prepara la noche ----------
@@ -957,6 +1007,9 @@ void Juego::terminarJornada() {
     for (int i = 0; i < domicilios.tamano(); i++) if (domicilios[i].estado != DOM_A_TIEMPO) perfecta = false;
     if (perfecta) { nochesPerfectas++; anotar("¡Noche perfecta! +50 puntos."); decirJonatan("Hmm. Puntuales. No me lo esperaba."); }
     else decirJonatan("Mañana vuelvo. Y voy a estar de peor humor.");
+    if (hoy.peorPerdidos >= 2)                    // AGREGADO árboles: Jonatan usa el reporte del día (árbol de segmentos)
+        decirJonatan("Entre el tick " + to_string(hoy.peorDesde) + " y el " + to_string(hoy.peorDesde + TRAMO_REPORTE - 1) + " se te fueron "
+                     + to_string(hoy.peorPerdidos) + " grupos. Lo anoté.");
     hoy.pedidos = domicilios.tamano();
     hoy.reputacion = reputacion;
     hoy.dinero = dinero;
@@ -1092,6 +1145,85 @@ void Juego::anotar(const string& evento) {
 // Búsquedas pequeñas
 // ============================================================
 
+// ============================================================
+// AGREGADO árboles: libreta de clientes (AVL) y reloj del día (árbol de segmentos)
+// ============================================================
+
+int Juego::pacienciaExtra(int animo) const {      // Contentos y fieles esperan más; los molestos, menos
+    if (animo == ANIMO_CONTENTO || animo == ANIMO_FIEL) return LIBRETA_PACIENCIA;
+    if (animo == ANIMO_MOLESTO) return -LIBRETA_MOLESTOS;
+    return 0;
+}
+
+void Juego::visitaBuena(const string& familia, int cuenta) {    // Buscar en el AVL: O(log n)
+    FichaCliente* f = libreta.buscar(familia);
+    if (f == NULL) return;
+    f->buenas++;
+    f->ultima = VISITA_BUENA;
+    f->gastado += cuenta;
+}
+
+void Juego::visitaMala(const string& familia) {   // Buscar en el AVL: O(log n)
+    FichaCliente* f = libreta.buscar(familia);
+    if (f == NULL) return;
+    f->malas++;
+    f->ultima = VISITA_MALA;
+}
+
+void Juego::grupoPerdido(int animo) {
+    perdidosDia.sumarEn(tick < 1 ? 1 : tick, 1);  // Árbol de segmentos: un grupo perdido en este tick, O(log n)
+    if (animo == ANIMO_MOLESTO && faseActual == FASE_DIA) {      // Ya venían molestos: a Jonatan le encanta
+        anotar("Otra vez esa familia se fue molesta. Jonatan lo nota.");
+        subirAmenaza(AMENAZA_REINCIDENTE);
+    }
+}
+
+void Juego::revisarRacha() {                      // Dos consultas de rango al árbol de segmentos: O(log n) cada una
+    if (tick - ultimaRacha < RACHA_VENTANA) return;              // Máximo una racha cada 30 ticks
+    int desde = tick - RACHA_VENTANA + 1;
+    if (servidasDia.consultarSuma(desde, tick) >= RACHA_MESAS && perdidosDia.consultarSuma(desde, tick) == 0) {
+        ultimaRacha = tick;
+        hoy.rachas++;
+        amenaza -= RACHA_CALMA;
+        if (amenaza < 0) amenaza = 0;
+        decirJonatan(FRASES_RACHA[azar(0, 2)]);
+        anotar("¡Racha! " + to_string(RACHA_MESAS) + " mesas servidas en " + to_string(RACHA_VENTANA)
+               + " ticks sin perder a nadie: Jonatan se calma (−" + to_string(RACHA_CALMA) + " de amenaza).");
+    }
+}
+
+void Juego::armarReporteDia() {                   // Al cerrar: gráfica, mejor y peor tramo (consultas de rango, O(log n) cada una)
+    int fin = tick < TICKS_DIA ? tick : TICKS_DIA;                // Si cerró temprano, solo hasta ese tick
+    if (fin < 1) fin = 1;
+    hoy.servidas = servidasDia.consultarSuma(1, TICKS_DIA);
+    hoy.picoTick = ganadoDia.consultarMaximo(1, TICKS_DIA);
+    for (int b = 0; b < NUM_BLOQUES; b++) hoy.porBloque[b] = ganadoDia.consultarSuma(b * BLOQUE_REPORTE + 1, (b + 1) * BLOQUE_REPORTE);
+    hoy.mejorDesde = 1; hoy.mejorDinero = -1;
+    hoy.peorDesde = 1; hoy.peorPerdidos = -1;
+    for (int a = 1; a + TRAMO_REPORTE - 1 <= TICKS_DIA; a++) {   // Cada tramo de 20 ticks: 2 consultas O(log n)
+        int b = a + TRAMO_REPORTE - 1;
+        int cobro = ganadoDia.consultarSuma(a, b);
+        int perdidos = perdidosDia.consultarSuma(a, b);
+        if (cobro > hoy.mejorDinero) { hoy.mejorDinero = cobro; hoy.mejorDesde = a; }
+        if (perdidos > hoy.peorPerdidos) { hoy.peorPerdidos = perdidos; hoy.peorDesde = a; }
+        if (b >= fin) break;                      // Lo que sigue ya es de noche
+    }
+}
+
+int Juego::familiasFieles() const {               // Recorrido en orden del AVL: O(n)
+    ArregloDinamico<FichaCliente> todas;
+    libreta.enOrden(todas);
+    int n = 0;
+    for (int i = 0; i < todas.tamano(); i++) if (todas[i].buenas >= VISITAS_FIEL) n++;
+    return n;
+}
+
+int Juego::rachasTotales() const {
+    int n = 0;
+    for (int i = 0; i < historial.tamano(); i++) n += historial[i].rachas;
+    return n;
+}
+
 int Juego::buscarMesa(int idMesa) const {
     for (int i = 0; i < mesas.tamano(); i++) if (mesas[i].id == idMesa) return i;
     return -1;
@@ -1162,7 +1294,11 @@ static string resumenJSON(const ResumenJornada& h) {      // Una jornada en JSON
       << ",\"ventas\":" << h.ventasDia << ",\"sinCobrar\":" << h.perdidoSinCobrar << ",\"noche\":" << h.ganadoNoche
       << ",\"entregas\":" << h.entregas << ",\"pedidos\":" << h.pedidos << ",\"reputacion\":" << h.reputacion << ",\"dinero\":" << h.dinero
       << ",\"repInicio\":" << h.repInicio << ",\"repFinDia\":" << h.repFinDia << ",\"aTiempo\":" << h.aTiempo << ",\"viajes\":" << h.viajes
-      << ",\"rutasPerfectas\":" << h.rutasPerfectas << ",\"cierres\":" << h.cierres << ",\"urgentes\":" << h.urgentes << "}";
+      << ",\"rutasPerfectas\":" << h.rutasPerfectas << ",\"cierres\":" << h.cierres << ",\"urgentes\":" << h.urgentes
+      << ",\"rachas\":" << h.rachas << ",\"servidas\":" << h.servidas << ",\"mejorDesde\":" << h.mejorDesde << ",\"mejorDinero\":" << h.mejorDinero
+      << ",\"peorDesde\":" << h.peorDesde << ",\"peorPerdidos\":" << h.peorPerdidos << ",\"picoTick\":" << h.picoTick << ",\"porBloque\":[";
+    for (int b = 0; b < NUM_BLOQUES; b++) o << (b ? "," : "") << h.porBloque[b];
+    o << "]}";
     return o.str();
 }
 
@@ -1209,7 +1345,7 @@ string Juego::estadoJSON() {
             o << ",\"personas\":" << m.personas << ",\"tipo\":" << m.tarjeta << ",\"plato\":" << comillas(menu[m.plato].nombre)
               << ",\"restante\":" << (m.tickLimite - tick) << ",\"paciencia\":" << (m.tickLimite - m.tickSentado)
               << ",\"comiendo\":" << (m.comiendoHasta >= 0 ? "true" : "false") << ",\"cocinando\":" << (m.cocinando ? "true" : "false")
-              << ",\"cuenta\":" << m.cuenta;
+              << ",\"cuenta\":" << m.cuenta << ",\"animo\":" << m.animo << ",\"familia\":" << comillas(m.familia);
         }
         o << "}";
     }
@@ -1224,13 +1360,15 @@ string Juego::estadoJSON() {
     Cliente c;
     for (int i = 0; filaVIP.obtenerEn(i, c); i++) {
         o << (primero ? "" : ",") << "{\"turno\":" << c.turno << ",\"nombre\":" << comillas(c.nombre) << ",\"personas\":" << c.personas
-          << ",\"tipo\":" << c.tarjeta << ",\"espera\":" << (c.llegada + PACIENCIA_FILA - tick)
+          << ",\"tipo\":" << c.tarjeta << ",\"espera\":" << (c.llegada + PACIENCIA_FILA + pacienciaExtra(c.animo) - tick)
+          << ",\"animo\":" << c.animo << ",\"familia\":" << comillas(c.familia)
           << ",\"siguiente\":" << (haySig && c.turno == sig.turno ? "true" : "false") << "}";
         primero = false;
     }
     for (int i = 0; filaComun.obtenerEn(i, c); i++) {
         o << (primero ? "" : ",") << "{\"turno\":" << c.turno << ",\"nombre\":" << comillas(c.nombre) << ",\"personas\":" << c.personas
-          << ",\"tipo\":" << c.tarjeta << ",\"espera\":" << (c.llegada + PACIENCIA_FILA - tick)
+          << ",\"tipo\":" << c.tarjeta << ",\"espera\":" << (c.llegada + PACIENCIA_FILA + pacienciaExtra(c.animo) - tick)
+          << ",\"animo\":" << c.animo << ",\"familia\":" << comillas(c.familia)
           << ",\"siguiente\":" << (haySig && c.turno == sig.turno ? "true" : "false") << "}";
         primero = false;
     }
@@ -1332,6 +1470,25 @@ string Juego::estadoJSON() {
           << ",\"bono\":" << ultimoBono << ",\"cierre\":" << (ultimoConCierre ? "true" : "false") << "}";
     } else o << ",\"ultimoViaje\":null";
     o << "},\"moto\":" << (mejoras[MEJORA_MOTO] ? "true" : "false");
+
+    // AGREGADO árboles: libreta (forma del AVL en preorden) y racha (consultas al árbol de segmentos)
+    ArregloDinamico<NodoDibujo> forma;
+    libreta.forma(forma);
+    o << ",\"libreta\":{\"familias\":" << libreta.tamano() << ",\"posibles\":" << NUM_APELLIDOS << ",\"altura\":" << libreta.alturaTotal()
+      << ",\"rotaciones\":" << libreta.rotaciones() << ",\"rotacion\":" << comillas(libreta.rotacionReciente())
+      << ",\"ultima\":" << comillas(ultimaLlegada) << ",\"nodos\":[";
+    for (int i = 0; i < forma.tamano(); i++) {
+        const NodoDibujo& d = forma[i];
+        o << (i ? "," : "") << "{\"a\":" << comillas(d.dato.apellido) << ",\"v\":" << d.dato.visitas << ",\"b\":" << d.dato.buenas
+          << ",\"m\":" << d.dato.malas << ",\"u\":" << d.dato.ultima << ",\"g\":" << d.dato.gastado
+          << ",\"h\":" << d.altura << ",\"n\":" << d.nivel << ",\"i\":" << d.izq << ",\"d\":" << d.der << "}";
+    }
+    int t1 = tick < 1 ? 1 : tick, desde = t1 - RACHA_VENTANA + 1;
+    o << "]},\"racha\":{\"servidas\":" << (faseActual == FASE_DIA ? servidasDia.consultarSuma(desde, t1) : 0)
+      << ",\"perdidos\":" << (faseActual == FASE_DIA ? perdidosDia.consultarSuma(desde, t1) : 0)
+      << ",\"meta\":" << RACHA_MESAS << ",\"ventana\":" << RACHA_VENTANA
+      << ",\"espera\":" << (tick - ultimaRacha < RACHA_VENTANA ? RACHA_VENTANA - (tick - ultimaRacha) : 0)
+      << ",\"hojas\":" << servidasDia.hojas() << ",\"nodos\":" << servidasDia.nodosUsados() << "}";
 
     // Jonatan, eventos, hoy, historial y ranking
     o << ",\"jonatan\":{\"frase\":" << comillas(fraseJonatan) << ",\"ataque\":" << comillas(ultimoAtaque) << "}";

@@ -48,6 +48,22 @@ const int LIMITE_DOM_MIN  = 15;       // Tiempo límite de un domicilio: entre 1
 const int LIMITE_DOM_MAX  = 45;       // ...y 45 ticks desde que empieza la noche
 const int BONO_NOCHE_PERFECTA = 50;   // Puntos extra por cada noche con todos los domicilios a tiempo
 
+// ---------------- LIBRETA DE CLIENTES (árbol AVL) ----------------
+const int NUM_APELLIDOS       = 30;   // Familias posibles: cada grupo que llega es una de ellas, al azar (pueden volver)
+const int LIBRETA_PACIENCIA   = 3;    // Ticks de paciencia que suman los que vuelven contentos o fieles (en la fila y en la mesa)
+const int LIBRETA_MOLESTOS    = 5;    // Ticks de paciencia que pierden los que vuelven molestos
+const int PROPINA_CONTENTOS   = 10;   // Los que vuelven contentos o fieles dejan 10 % de propina en su cuenta
+const int VISITAS_FIEL        = 3;    // Con 3 visitas buenas (y la última buena) la familia vuelve como Cliente frecuente
+const int AMENAZA_REINCIDENTE = 5;    // Si una familia que ya venía molesta se vuelve a ir, Jonatan suma 5 más
+
+// ---------------- RACHA Y REPORTE DEL DÍA (árbol de segmentos) ----------------
+const int RACHA_VENTANA       = 30;   // Se mira lo que pasó en los últimos 30 ticks...
+const int RACHA_MESAS         = 3;    // ...si serviste 3 mesas o más sin perder a ningún grupo...
+const int RACHA_CALMA         = 10;   // ...Jonatan se calma: −10 de amenaza (máximo una racha cada 30 ticks)
+const int TRAMO_REPORTE       = 20;   // El reporte del día busca tu mejor y tu peor tramo de 20 ticks
+const int BLOQUE_REPORTE      = 10;   // La gráfica del día junta los ticks de 10 en 10
+const int NUM_BLOQUES         = 15;   // 150 ticks / 10 = 15 barras
+
 // ---------------- NOCHE: RUTAS PROPIAS, GPS, CALLES CERRADAS Y PEDIDO URGENTE ----------------
 const int BONO_RUTA_PERFECTA  = 5000; // Viaje con una ruta igual de rápida que la del GPS (sin haberlo mirado)
 const int MAX_RUTA            = 40;   // Máximo de lugares en una ruta trazada por el jugador
@@ -154,6 +170,8 @@ public:
     int cuenta;                       // Lo que va a pagar el grupo
     bool cocinando;                   // true = su pedido ya salió del montículo hacia la cocina
     bool avisoMitad;                  // true = ya subió la amenaza por llegar a la mitad de su paciencia
+    std::string familia;              // AGREGADO árboles: apellido del grupo (clave en la libreta AVL)
+    int animo;                        // AGREGADO árboles: cómo llegó según la libreta (nuevo, contento, molesto o fiel)
 
     Mesa() : id(0), capacidad(2), fila(0), col(0) { liberar(); }
     Mesa(int _id, int _capacidad, int _fila, int _col) : id(_id), capacidad(_capacidad), fila(_fila), col(_col) { liberar(); }
@@ -170,6 +188,8 @@ public:
         cuenta = 0;
         cocinando = false;
         avisoMitad = false;
+        familia = "";
+        animo = 0;
     }
 };
 
@@ -239,9 +259,19 @@ public:
     int rutasPerfectas;               // Viajes con una ruta igual de rápida que la del GPS
     int cierres;                      // Calles que cerró Jonatan
     int urgentes;                     // Pedidos urgentes aceptados
+    // AGREGADO árboles: reporte del día (se calcula con el árbol de segmentos al cerrar)
+    int rachas;                       // Rachas que logró en el día
+    int servidas;                     // Mesas servidas en el día
+    int mejorDesde, mejorDinero;      // Mejor tramo de 20 ticks: dónde empieza y cuánto dinero dejaron las mesas
+    int peorDesde, peorPerdidos;      // Peor tramo de 20 ticks: dónde empieza y cuántos grupos se fueron
+    int picoTick;                     // Lo máximo que dejaron las mesas en un solo tick
+    int porBloque[NUM_BLOQUES];       // Dinero ganado en cada bloque de 10 ticks (para la gráfica)
     ResumenJornada() : jornada(0), atendidos(0), perdidos(0), ventasDia(0), perdidoSinCobrar(0),
                        ganadoNoche(0), entregas(0), pedidos(0), reputacion(0), dinero(0),
-                       repInicio(0), repFinDia(0), aTiempo(0), viajes(0), rutasPerfectas(0), cierres(0), urgentes(0) {}
+                       repInicio(0), repFinDia(0), aTiempo(0), viajes(0), rutasPerfectas(0), cierres(0), urgentes(0),
+                       rachas(0), servidas(0), mejorDesde(0), mejorDinero(0), peorDesde(0), peorPerdidos(0), picoTick(0) {
+        for (int i = 0; i < NUM_BLOQUES; i++) porBloque[i] = 0;
+    }
 };
 
 class Puntaje {                       // Una línea del ranking
